@@ -1,8 +1,10 @@
 # Classes
 
-Use classes to define custom reference types with fields and behavior.
+Define custom reference types that combine data and behavior.
 
-Classes package data and operations into a single named type. In ArkTS, classes are an important way to model application state because their layout is explicit and stable.
+Classes are one of the central building blocks of ArkTS programs. A class gives a type a name, defines the fields that every instance must contain, and attaches methods that operate on that data. When several values belong together and should move through a program as one unit, a class is often the clearest representation.
+
+Classes are especially important in ArkTS because object layout is explicit and stable. Fields are declared in the class body, instances are created through constructors, and the public API of the type is visible in one place. This differs from JavaScript's more dynamic object model, where properties and methods are often added or reassigned later.
 
 ## Declaring a Class
 
@@ -23,9 +25,11 @@ user.name = 'Alice';
 user.age = 20;
 ```
 
+The class declaration describes what every `User` instance contains. This is one of the key reasons classes work well in ArkTS: the structure is declared up front instead of being assembled dynamically at runtime.
+
 ## Fields
 
-A field stores data on each instance:
+Fields store per-instance data:
 
 ```typescript
 class Point {
@@ -34,49 +38,25 @@ class Point {
 }
 ```
 
-Field initializers provide default values and help keep object state valid.
+Each instance of `Point` has its own `x` and `y` values. Field declarations belong in the class definition itself, not somewhere else in the program.
 
-## Visibility
+### Field Initializers
 
-ArkTS supports access modifiers such as `public`, `private`, and `protected`:
+Field initializers provide default values:
 
 ```typescript
-class Account {
-  public id: string = '';
-  private balance: number = 0;
-
-  public deposit(amount: number): void {
-    this.balance += amount;
-  }
+class ConnectionOptions {
+  host: string = 'localhost';
+  port: number = 8080;
+  secure: boolean = false;
 }
 ```
 
-Use `private` and `protected` to control how state is exposed.
+Defaults are useful when a field has an obvious starting value. They also make the initial state of the type easy to understand without reading the constructor first.
 
-## Creating Instances
+### Fields Without Default Values
 
-Constructors initialize new instances:
-
-```typescript
-class Person {
-  name: string;
-
-  constructor(name: string) {
-    this.name = name;
-  }
-}
-```
-
-## ArkTS Notes
-
-ArkTS imposes stricter class rules than TypeScript:
-
-- `#private` identifiers are not supported; use `private`.
-- Constructor parameter properties are not supported.
-- Object layout cannot be changed at runtime.
-- Reassigning object methods is not supported.
-
-For example, fields must be declared in the class body, not inside the constructor parameter list:
+Some fields are only known when the instance is created:
 
 ```typescript
 class Product {
@@ -89,3 +69,331 @@ class Product {
   }
 }
 ```
+
+In this case, the constructor is responsible for assigning all required fields.
+
+## Creating Instances
+
+An instance is created by calling the constructor with `new`:
+
+```typescript
+class Person {
+  name: string;
+
+  constructor(name: string) {
+    this.name = name;
+  }
+}
+
+let person: Person = new Person('Grace');
+```
+
+Each call to `new` creates a distinct object:
+
+```typescript
+let first: Person = new Person('Ada');
+let second: Person = new Person('Ada');
+
+console.info(first === second); // false
+```
+
+The two instances may contain the same data, but they are still different objects.
+
+### Constructors Establish Valid State
+
+One of the main jobs of a constructor is to guarantee that every new instance starts in a valid state:
+
+```typescript
+class Task {
+  title: string;
+  completed: boolean;
+
+  constructor(title: string) {
+    this.title = title;
+    this.completed = false;
+  }
+}
+```
+
+This is better than creating an incomplete object and assigning required fields later.
+
+## Accessing Members
+
+Use dot syntax to read and write fields:
+
+```typescript
+let task: Task = new Task('Review guide');
+console.info(task.title);
+
+task.completed = true;
+console.info(task.completed);
+```
+
+Dot syntax also works for methods and static members. Because ArkTS expects object layout to be known in advance, explicit member access is the normal pattern.
+
+## Visibility
+
+ArkTS supports the standard access modifiers:
+
+- `public` for members visible everywhere
+- `private` for members visible only inside the class
+- `protected` for members visible inside the class and its subclasses
+
+```typescript
+class Account {
+  public id: string;
+  private balance: number = 0;
+
+  constructor(id: string) {
+    this.id = id;
+  }
+
+  public deposit(amount: number): void {
+    this.balance += amount;
+  }
+}
+```
+
+Visibility helps separate a class's public API from its internal implementation details.
+
+### Why Visibility Matters
+
+Public members form the part of the class that other code is allowed to depend on. Private members support the implementation but should not be manipulated from the outside.
+
+```typescript
+class Counter {
+  private count: number = 0;
+
+  public increment(): void {
+    this.count++;
+  }
+
+  public current(): number {
+    return this.count;
+  }
+}
+```
+
+This keeps internal state changes under control.
+
+## Methods on Classes
+
+Classes usually combine stored data with behavior:
+
+```typescript
+class Rectangle {
+  width: number;
+  height: number;
+
+  constructor(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+  }
+
+  area(): number {
+    return this.width * this.height;
+  }
+}
+
+let rect: Rectangle = new Rectangle(4, 6);
+console.info(rect.area()); // 24
+```
+
+Attaching behavior to the class makes it easier to keep related logic near the data it operates on.
+
+For a deeper discussion of methods, see `methods.md`.
+
+## Static Members
+
+Use `static` for members that belong to the class itself rather than to each instance:
+
+```typescript
+class Temperature {
+  static freezingPoint(): number {
+    return 0;
+  }
+}
+
+console.info(Temperature.freezingPoint());
+```
+
+Static members are useful for:
+
+- constants closely tied to a type
+- named factory-style helpers
+- utility logic that conceptually belongs to the class
+
+```typescript
+class MathTools {
+  static clamp(value: number, min: number, max: number): number {
+    if (value < min) {
+      return min;
+    }
+    if (value > max) {
+      return max;
+    }
+    return value;
+  }
+}
+```
+
+Call static members on the class, not on an instance.
+
+## Classes and Object Identity
+
+Classes are a good fit when individual instances have identity and may change over time:
+
+```typescript
+class Session {
+  userId: string;
+  active: boolean = true;
+
+  constructor(userId: string) {
+    this.userId = userId;
+  }
+
+  close(): void {
+    this.active = false;
+  }
+}
+```
+
+If one part of the program closes a session, another part observing the same instance should see the updated state. This kind of shared object identity is one reason to choose a class.
+
+## Classes and Other Language Features
+
+Classes interact naturally with other ArkTS features:
+
+- methods add behavior to a class
+- properties model stored state
+- constructors initialize new instances
+- inheritance lets one class extend another
+- interfaces describe contracts that classes can implement
+
+Those topics are covered in more detail in `methods.md`, `properties.md`, `initialization.md`, `inheritance.md`, and `interfaces.md`.
+
+## When to Use a Class
+
+Use a class when:
+
+- several fields belong together as one concept
+- behavior naturally belongs to that data
+- instances have identity and may be passed around as objects
+- a fixed, explicit object layout is valuable
+
+For example, these are strong class candidates:
+
+- a `User` with profile data and behavior
+- a `Task` with completion state
+- a `Connection` with open/close logic
+
+If the problem is only a loose group of values, another tool may be better:
+
+- use an array for ordered collections
+- use a map for key-value data
+- use an enum for a closed set of named choices
+- use an interface when you only need a contract
+
+## Design Guidelines for Classes
+
+Good classes usually have:
+
+- one clear responsibility
+- field names that describe stable state
+- methods that belong naturally to that state
+- a constructor that creates valid instances
+- a small public surface
+
+If a class becomes a grab bag of unrelated utilities, split the responsibilities rather than growing the class indefinitely.
+
+## ArkTS Restrictions That Affect Classes
+
+ArkTS places stricter rules on classes than TypeScript and JavaScript:
+
+- `#private` identifiers are not supported; use `private`
+- constructor parameter properties are not supported
+- fields must be declared in the class body
+- object layout cannot change at runtime
+- class literals are not supported
+- prototype reassignment is not supported
+- reassigning object methods is not supported
+- `new.target` is not supported
+- classes cannot be treated as ordinary objects for dynamic manipulation
+
+### Declare Fields Explicitly
+
+Do not declare fields only through constructor shorthand. ArkTS expects them in the class body:
+
+```typescript
+class Product {
+  name: string;
+  price: number;
+
+  constructor(name: string, price: number) {
+    this.name = name;
+    this.price = price;
+  }
+}
+```
+
+This makes the full instance layout visible in one place.
+
+### Use `private`, Not `#private`
+
+Use ArkTS visibility modifiers instead of JavaScript private identifiers:
+
+```typescript
+class Wallet {
+  private amount: number = 0;
+
+  add(value: number): void {
+    this.amount += value;
+  }
+}
+```
+
+### Do Not Add Members Dynamically
+
+JavaScript often treats objects as open-ended containers, but ArkTS does not:
+
+```typescript
+class Settings {
+  theme: string = 'light';
+}
+
+let settings: Settings = new Settings();
+settings.theme = 'dark';
+```
+
+Do not teach patterns like adding new fields after creation:
+
+```typescript
+// Avoid JavaScript-style patterns such as:
+// (settings as any).language = 'en-US';
+```
+
+If a field belongs to the type, declare it in the class.
+
+### Do Not Reassign Methods or Prototypes
+
+Methods should be defined in the class body and left there:
+
+```typescript
+class Greeter {
+  greet(): void {
+    console.info('Hello');
+  }
+}
+```
+
+Avoid JavaScript-style prototype mutation and method replacement:
+
+```typescript
+// Avoid patterns such as:
+// Greeter.prototype.greet = function() {};
+// greeter.greet = otherFunction;
+```
+
+ArkTS relies on stable structure and conventional class semantics instead.
+
+These restrictions are not incidental. They reinforce one of the language's core goals: making object structure explicit, readable, and efficient.
