@@ -80,6 +80,32 @@ if (retries > 0) {
 
 This is clearer than relying on JavaScript coercion rules.
 
+Broad truthiness checks can hide real cases:
+
+```typescript
+function printTitle(title: string | null): void {
+  if (title) {
+    console.info(title);
+  }
+}
+```
+
+This skips both `null` and the empty string. If those cases mean different things, write the condition explicitly instead:
+
+```typescript
+function printTitle(title: string | null): void {
+  if (title === null) {
+    console.info('Missing title');
+    return;
+  }
+  if (title.length === 0) {
+    console.info('Empty title');
+    return;
+  }
+  console.info(title);
+}
+```
+
 ## Nullable Checks
 
 Nullable values often appear in real programs:
@@ -142,6 +168,36 @@ function printLength(text: string | null): void {
 
 Early returns make these narrowed branches especially clear.
 
+### Reachability and Control Flow Analysis
+
+Control flow also affects what is reachable after a branch ends. If one branch returns or throws, later code can assume that branch is no longer possible:
+
+```typescript
+function formatInput(input: string | number): string {
+  if (typeof input === 'string') {
+    return input.trim();
+  }
+
+  return input.toString();
+}
+```
+
+After the first `return`, the remaining path handles only the non-string case. This is one reason early exits often make ArkTS code easier to read: they reduce nesting and make the later path more specific.
+
+The same idea works with nullable values:
+
+```typescript
+function requireText(text: string | null): string {
+  if (text === null) {
+    throw new Error('Text is required');
+  }
+
+  return text;
+}
+```
+
+In the final `return`, `text` is treated as a non-null `string`.
+
 ## switch Statements
 
 Use `switch` when several branches depend on the same value:
@@ -198,6 +254,29 @@ function describe(direction: Direction): string {
 ```
 
 This style keeps the decision logic compact and easy to scan.
+
+### `switch` with Literal States
+
+`switch` also works well for a small set of literal states:
+
+```typescript
+type JobState = 'queued' | 'running' | 'done';
+
+function describeJob(state: JobState): string {
+  switch (state) {
+    case 'queued':
+      return 'Waiting to start';
+    case 'running':
+      return 'Currently processing';
+    case 'done':
+      return 'Finished';
+    default:
+      return 'Unknown state';
+  }
+}
+```
+
+This keeps one decision value at the top and makes each case easy to scan.
 
 ### Fallthrough and `break`
 
@@ -263,6 +342,31 @@ Use it when:
 - you do not need the numeric index
 - the loop reads each value in order
 - the code should emphasize data rather than positions
+
+### Choosing the Right Loop
+
+Choose the loop form that matches the shape of the work:
+
+- use `for` when indices, counters, or multiple update expressions matter
+- use `for...of` when the values themselves matter most
+- use `while` when repetition depends on changing state
+- use `do...while` when the body must run at least once
+
+Choosing the loop to match the data usually produces the clearest control flow.
+
+### `for...in` Is Not Part of ArkTS Loop Style
+
+JavaScript often teaches `for...in`, but ArkTS does not support it:
+
+```typescript
+let values: string[] = ['1.0', '2.0', '3.0'];
+
+for (let i = 0; i < values.length; i++) {
+  console.info(values[i]);
+}
+```
+
+When you need indices, use an indexed `for` loop. When you only need values, use `for...of`.
 
 ## while Loops
 
@@ -414,6 +518,25 @@ When an error is thrown, normal execution stops and control transfers to the nea
 
 Use exceptions for genuinely exceptional situations such as invalid state, failed parsing, or unavailable resources. Do not use them as a replacement for ordinary branching.
 
+`finally` also affects control flow because it runs whether or not an error occurs:
+
+```typescript
+function readSettings(): void {
+  console.info('Open settings');
+  try {
+    console.info('Read settings');
+  } catch (error) {
+    console.info('Read failed');
+  } finally {
+    console.info('Close settings');
+  }
+}
+```
+
+Use `finally` for cleanup such as closing resources or resetting temporary state.
+
+ArkTS is stricter than JavaScript about thrown values. Throw `Error` objects or subclasses of `Error`, not arbitrary strings or numbers.
+
 For more on exceptions, see `error-handling.md`.
 
 ## Common Loop Patterns
@@ -485,6 +608,9 @@ Several TypeScript and JavaScript forms should not be taught as ArkTS control-fl
 - the comma operator is supported only in `for` loop headers
 - the `in` operator is not supported
 - catch-clause type annotations are not supported
+- `throw` accepts only `Error` objects or subclasses
+
+### Replace `for...in` with `for` or `for...of`
 
 For arrays and other iterables, use `for...of` or an indexed `for` loop:
 
@@ -495,6 +621,17 @@ for (let value of values) {
 }
 ```
 
+If you need element positions, use an index instead:
+
+```typescript
+let values: string[] = ['1.0', '2.0', '3.0'];
+for (let i = 0; i < values.length; i++) {
+  console.info(`${i}: ${values[i]}`);
+}
+```
+
+### Avoid Destructuring in Branches and Loops
+
 When accessing grouped data, avoid destructuring and use explicit indexing or named properties instead:
 
 ```typescript
@@ -504,7 +641,29 @@ let second: number = pair[1];
 console.info(first + second);
 ```
 
-Likewise, do not use `in` to test object members. In ArkTS, object layout is explicit and stable, so control flow should usually branch on declared fields, known collection APIs, or `instanceof` where appropriate.
+### Do Not Use `in` for Dynamic Property Checks
+
+Do not use `in` to test object members. In ArkTS, object layout is explicit and stable, so control flow should usually branch on declared fields, known collection APIs, or `instanceof` where appropriate.
+
+### Keep `catch` Clauses Untyped
+
+ArkTS does not allow `catch` parameters to use `any` or `unknown` type annotations. Omit the type annotation entirely:
+
+```typescript
+try {
+  console.info('Run task');
+} catch (error) {
+  console.info('Task failed');
+}
+```
+
+### Throw `Error` Objects
+
+Do not teach JavaScript patterns such as `throw 'failed'` or `throw 404`. In ArkTS, throw an `Error` instance instead:
+
+```typescript
+throw new Error('Validation failed');
+```
 
 These restrictions push ArkTS code toward a more explicit style. That explicitness is not just a limitation; it also makes examples easier to read and behavior easier to reason about.
 

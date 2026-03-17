@@ -27,6 +27,27 @@ user.age = 20;
 
 The class declaration describes what every `User` instance contains. This is one of the key reasons classes work well in ArkTS: the structure is declared up front instead of being assembled dynamically at runtime.
 
+### Use Named Class Declarations
+
+In ArkTS, a class is normally introduced with a named declaration:
+
+```typescript
+class Logger {
+  prefix: string = '[App]';
+}
+```
+
+This keeps the type easy to reference and makes the public model visible at the declaration site.
+
+JavaScript and TypeScript also allow class expressions such as:
+
+```typescript
+// Avoid JavaScript-style patterns such as:
+// const Logger = class { };
+```
+
+ArkTS does not support class literals. Declare a named class explicitly instead.
+
 ## Fields
 
 Fields store per-instance data:
@@ -99,6 +120,8 @@ console.info(first === second); // false
 
 The two instances may contain the same data, but they are still different objects.
 
+Creating a class instance with `new` is the standard and clearest ArkTS pattern. In particular, classes with custom constructors, methods, or `readonly` fields should be created through their constructor rather than treated like ordinary object literals.
+
 ### Constructors Establish Valid State
 
 One of the main jobs of a constructor is to guarantee that every new instance starts in a valid state:
@@ -116,6 +139,28 @@ class Task {
 ```
 
 This is better than creating an incomplete object and assigning required fields later.
+
+### Do Not Treat Classes as Loose Object Shapes
+
+In JavaScript and TypeScript, it is common to think of a class as "just an object with these fields". In ArkTS, classes are more explicit than that: they define a named reference type with declared members and constructor-based initialization.
+
+For example, this is the intended class style:
+
+```typescript
+class ServerConfig {
+  host: string;
+  port: number;
+
+  constructor(host: string, port: number) {
+    this.host = host;
+    this.port = port;
+  }
+}
+
+let config: ServerConfig = new ServerConfig('localhost', 8080);
+```
+
+This keeps class construction aligned with the declared type instead of relying on object-shape tricks.
 
 ## Accessing Members
 
@@ -239,6 +284,66 @@ class MathTools {
 
 Call static members on the class, not on an instance.
 
+## Abstract Classes
+
+An abstract class defines a common base that is meant to be specialized by subclasses:
+
+```typescript
+abstract class Shape {
+  abstract area(): number;
+}
+
+class Rectangle extends Shape {
+  width: number;
+  height: number;
+
+  constructor(width: number, height: number) {
+    super();
+    this.width = width;
+    this.height = height;
+  }
+
+  area(): number {
+    return this.width * this.height;
+  }
+}
+```
+
+Abstract classes are useful when several concrete classes should share a common contract or shared implementation, but the base type itself is incomplete.
+
+### Abstract Classes Cannot Be Instantiated
+
+An abstract class is a design-time base type, not a directly creatable one:
+
+```typescript
+abstract class MessageSource {
+  abstract load(): string;
+}
+
+// Avoid patterns such as:
+// let source = new MessageSource();
+```
+
+Instead, create an instance of a concrete subclass that provides the missing behavior.
+
+### Subclasses Must Provide Abstract Members
+
+If a base class declares an abstract member, each concrete subclass must implement it:
+
+```typescript
+abstract class Formatter {
+  abstract format(value: string): string;
+}
+
+class UppercaseFormatter extends Formatter {
+  format(value: string): string {
+    return value.toUpperCase();
+  }
+}
+```
+
+This makes the required behavior explicit in the class hierarchy.
+
 ## Classes and Object Identity
 
 Classes are a good fit when individual instances have identity and may change over time:
@@ -271,6 +376,32 @@ Classes interact naturally with other ArkTS features:
 - interfaces describe contracts that classes can implement
 
 Those topics are covered in more detail in `methods.md`, `properties.md`, `initialization.md`, `inheritance.md`, and `interfaces.md`.
+
+### Classes and Interfaces
+
+Classes can implement interfaces to make a public contract explicit:
+
+```typescript
+interface Printable {
+  print(): string;
+}
+
+class Report implements Printable {
+  title: string;
+
+  constructor(title: string) {
+    this.title = title;
+  }
+
+  print(): string {
+    return this.title;
+  }
+}
+```
+
+In ArkTS, the `implements` clause accepts interfaces, not classes. If two classes should share implementation, use inheritance. If several types should promise the same API, use an interface.
+
+Because ArkTS does not support structural typing, two unrelated classes are not interchangeable just because they expose similar public members.
 
 ## When to Use a Class
 
@@ -310,15 +441,15 @@ If a class becomes a grab bag of unrelated utilities, split the responsibilities
 
 ArkTS places stricter rules on classes than TypeScript and JavaScript:
 
-- `#private` identifiers are not supported; use `private`
-- constructor parameter properties are not supported
 - fields must be declared in the class body
+- `#private` identifiers are not supported; use `private`
 - object layout cannot change at runtime
 - class literals are not supported
+- classes cannot be treated as ordinary objects for dynamic manipulation
+- constructor parameter properties are not supported
 - prototype reassignment is not supported
 - reassigning object methods is not supported
 - `new.target` is not supported
-- classes cannot be treated as ordinary objects for dynamic manipulation
 
 ### Declare Fields Explicitly
 
@@ -351,6 +482,31 @@ class Wallet {
   }
 }
 ```
+
+### Implement Interfaces, Not Classes
+
+If a class needs to promise a shared API, implement an interface:
+
+```typescript
+interface Resettable {
+  reset(): void;
+}
+
+class EditorBuffer implements Resettable {
+  reset(): void {
+    console.info('reset');
+  }
+}
+```
+
+Avoid TypeScript-style patterns such as:
+
+```typescript
+// class BaseContract { reset(): void {} }
+// class EditorBuffer implements BaseContract {}
+```
+
+In ArkTS, `implements` is for interfaces only.
 
 ### Do Not Add Members Dynamically
 
@@ -395,5 +551,11 @@ Avoid JavaScript-style prototype mutation and method replacement:
 ```
 
 ArkTS relies on stable structure and conventional class semantics instead.
+
+### Do Not Use Classes as General-Purpose Objects
+
+A class declaration in ArkTS defines a type for instances. It is not meant to be used as a general-purpose object value for dynamic manipulation or object-style metaprogramming.
+
+Prefer ordinary functions, interfaces, or explicit helper objects for those use cases. Use classes when you are modeling instances with declared fields, methods, and initialization rules.
 
 These restrictions are not incidental. They reinforce one of the language's core goals: making object structure explicit, readable, and efficient.

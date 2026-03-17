@@ -6,6 +6,8 @@ Many tasks do not finish immediately. Fetching data, waiting for I/O, and schedu
 
 The goal of language-level concurrency is not to make code "parallel" by magic. The goal is to represent delayed results clearly, compose asynchronous operations safely, and keep failure handling close to the operations that can fail.
 
+In this chapter, "concurrency" means coordinating asynchronous work. It does not mean that your code directly controls threads. When an `await` suspends one async function, the whole program does not stop. Only the code path that depends on that awaited result pauses, while other work can continue.
+
 ## Promises
 
 A `Promise<T>` represents a value that will become available later:
@@ -23,6 +25,31 @@ Promises are useful because they let a function describe future completion expli
 - `Promise<string>` means "a string later"
 - `Promise<number>` means "a number later"
 - `Promise<void>` means "completion later, no meaningful value"
+
+## Creating a Promise
+
+Most code consumes promises returned by APIs, but it is also useful to know how a promise is created:
+
+```typescript
+function waitAndLoadName(): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    let loaded: boolean = true;
+
+    if (loaded) {
+      resolve('ArkTS');
+    } else {
+      reject(new Error('Could not load name'));
+    }
+  });
+}
+```
+
+The executor passed to `new Promise<T>(...)` receives two functions:
+
+- `resolve(value)` completes the promise successfully
+- `reject(error)` completes the promise with failure
+
+Prefer this constructor when you need to wrap an older callback-based API or explicitly describe how asynchronous completion happens.
 
 ## Consuming a Promise with `then`
 
@@ -68,6 +95,55 @@ function nameLength(): Promise<number> {
 
 This pattern is useful when one asynchronous step transforms the result of another.
 
+If a `then()` callback starts another asynchronous operation, return that promise so the chain remains connected:
+
+```typescript
+function loadGreeting(): Promise<string> {
+  return loadName().then((name: string): Promise<string> => {
+    return Promise.resolve(`Hello, ${name}`);
+  });
+}
+```
+
+Returning the promise keeps sequencing and error handling correct. The next step waits for the returned promise to settle.
+
+## Avoid Floating Promises
+
+Do not start async work inside `then()` and then forget to return it:
+
+```typescript
+function badLoadGreeting(): Promise<void> {
+  return loadName()
+    .then((name: string): void => {
+      Promise.resolve(`Hello, ${name}`).then((message: string): void => {
+        console.info(message);
+      });
+    })
+    .then((): void => {
+      console.info('Done');
+    });
+}
+```
+
+In this example, the inner promise is detached from the outer chain. The final `then()` may run before the inner work finishes. This kind of detached async work is often called a floating promise.
+
+Prefer a flat chain:
+
+```typescript
+function goodLoadGreeting(): Promise<void> {
+  return loadName()
+    .then((name: string): Promise<string> => {
+      return Promise.resolve(`Hello, ${name}`);
+    })
+    .then((message: string): void => {
+      console.info(message);
+    })
+    .then((): void => {
+      console.info('Done');
+    });
+}
+```
+
 ## Creating Async Functions
 
 An `async` function always returns a promise:
@@ -109,6 +185,28 @@ async function printUppercaseName(): Promise<void> {
 ```
 
 This style is often clearer than nesting several `then()` callbacks.
+
+An `await` only suspends the current async function. It does not block the entire program.
+
+## Where `await` Can Appear
+
+Use `await` only inside an `async` function:
+
+```typescript
+async function readName(): Promise<string> {
+  return await loadName();
+}
+```
+
+This is not valid in a synchronous function:
+
+```typescript
+function readNameLater(): Promise<string> {
+  return loadName();
+}
+```
+
+The synchronous function above is fine because it returns a `Promise<string>`, but it cannot use `await` directly. Mark the function `async` when the implementation needs awaited values.
 
 ## Sequential Async Work
 
@@ -155,6 +253,8 @@ Use `Promise.all()` when:
 
 This is one of the simplest ways to express useful concurrency at the language level.
 
+If any promise inside `Promise.all()` rejects, the combined promise rejects immediately. The other operations may still continue running, but their results are not returned through that `Promise.all()` call.
+
 ## Returning Values from Async Functions
 
 An async function can compute and return a value after awaiting other operations:
@@ -176,6 +276,32 @@ resolvedNameLength().then((length: number): void => {
 
 This makes async functions compose naturally with both `await` and promise chains.
 
+## Rejected Promises and Failed Async Functions
+
+A promise may complete with failure instead of success:
+
+```typescript
+function loadUserName(id: number): Promise<string> {
+  if (id <= 0) {
+    return Promise.reject(new Error('Invalid user id'));
+  }
+  return Promise.resolve('ArkTS');
+}
+```
+
+An `async` function produces the same kind of failure if it throws an `Error`:
+
+```typescript
+async function requirePositiveId(id: number): Promise<number> {
+  if (id <= 0) {
+    throw new Error('Invalid user id');
+  }
+  return id;
+}
+```
+
+In ArkTS, throw only `Error` objects or derived error types. Do not throw raw strings, numbers, or other arbitrary values.
+
 ## Handling Errors in Async Code
 
 A rejected promise behaves like an exception when awaited:
@@ -194,6 +320,12 @@ async function showResult(task: Promise<string>): Promise<void> {
 This keeps async error handling close to synchronous `try`/`catch`.
 
 If an awaited promise rejects, control moves to the nearest surrounding `catch` just like with synchronous exceptions.
+
+This means the following failure paths fit the same model:
+
+- `reject(new Error(...))` rejects a promise
+- `return Promise.reject(new Error(...))` returns a rejected promise
+- `throw new Error(...)` inside an `async` function creates a rejected promise
 
 ## Promise Rejections with `catch`
 
@@ -216,6 +348,20 @@ Use `catch()` when:
 - the code already uses chained `then()`
 - the error handling belongs at the end of the chain
 - converting to `async`/`await` would not improve clarity
+
+After a `catch()`, the chain can continue:
+
+```typescript
+loadUserName(-1)
+  .catch((error): string => {
+    return 'Anonymous';
+  })
+  .then((name: string): void => {
+    console.info(name);
+  });
+```
+
+This is useful when the program can recover with a fallback value and continue the next step with ordinary data.
 
 ## Choosing Between `then` and `await`
 
@@ -280,6 +426,17 @@ async function safePrint(task: Promise<string>): Promise<void> {
 ```
 
 These patterns cover most day-to-day asynchronous code in a readable way.
+
+## What to Avoid
+
+Avoid patterns that make async control flow harder to reason about:
+
+- forgetting to return a promise from a `then()` callback
+- forgetting `await` when later code needs the resolved value
+- mixing deeply nested `then()` chains with `async`/`await` in the same small function
+- swallowing failures without an intentional recovery path
+
+Keep promise chains flat unless nested error scope is the point.
 
 ## Design Guidelines for Async Code
 

@@ -103,6 +103,69 @@ String enums are often a good choice for:
 
 String members can also make debugging easier because the values remain readable when printed.
 
+## How Member Values Are Chosen
+
+Enum member values should stay predictable and easy to understand.
+
+For numeric enums, a member without an explicit initializer receives the next sequential value:
+
+```typescript
+enum Priority {
+  Low = 1,
+  Medium,
+  High
+}
+```
+
+In this example, `Priority.Medium` is `2` and `Priority.High` is `3`.
+
+This works well when:
+
+- the values must remain distinct
+- the sequence itself is meaningful
+- later code should not repeat the numbers manually
+
+ArkTS also allows explicit compile-time initializers:
+
+```typescript
+enum FileAccess {
+  None = 0,
+  Read = 1,
+  Write = 2,
+  ReadWrite = 3
+}
+```
+
+Keep enum initializers simple. In ArkTS:
+
+- enum members must be initialized with compile-time expressions
+- all explicitly written initializers in one enum must use the same type
+- runtime-computed values should not be used
+
+These rules keep the enum stable as a fixed set of named constants.
+
+## `const enum`
+
+Use `const enum` when the enum is a fixed set of compile-time constants and the code does not need to treat the enum as a runtime object.
+
+```typescript
+const enum LogLevel {
+  Error = 1,
+  Warn = 2,
+  Info = 3
+}
+
+let level: LogLevel = LogLevel.Warn;
+```
+
+This is a good fit for:
+
+- internal mode flags
+- stable status codes
+- shared constants used across many call sites
+
+`const enum` members must also remain compile-time constants. Keep the declaration compact and avoid any initializer that depends on runtime evaluation.
+
 ## Using Enumerations in Variables and Properties
 
 Enums work naturally in variables, class properties, and collections:
@@ -140,6 +203,22 @@ Enums are especially good in function signatures when:
 - the valid values are part of the API contract
 - several call sites share the same choice set
 - the function logic branches on a known set of cases
+
+Another common use is to make a small closed set of modes explicit at API boundaries:
+
+```typescript
+enum OpenMode {
+  Read = 'read',
+  Write = 'write',
+  Append = 'append'
+}
+
+function canModify(mode: OpenMode): boolean {
+  return mode === OpenMode.Write || mode === OpenMode.Append;
+}
+```
+
+This is clearer than accepting an unconstrained `string`, because the function contract names the exact valid choices.
 
 ## `switch` with Enumerations
 
@@ -207,6 +286,22 @@ This is often better than:
 
 If an object has a clearly bounded state machine, an enum is often a natural representation.
 
+String enums are also useful when data must keep a stable textual form:
+
+```typescript
+enum SettingKey {
+  Theme = 'theme',
+  Language = 'language'
+}
+
+let defaults: Record<string, string> = {
+  [SettingKey.Theme]: 'light',
+  [SettingKey.Language]: 'en'
+};
+```
+
+This keeps the keys centralized and avoids repeating unrelated string literals throughout the codebase.
+
 ## Choosing Between Enums and String Literals
 
 Use an enum when:
@@ -250,6 +345,7 @@ ArkTS keeps enum syntax close to TypeScript, but some advanced TypeScript patter
 - all explicitly set enum initializers should be of the same type
 - enum declaration merging is not supported
 - dynamic enum construction is not part of ArkTS style
+- object-as-enum patterns based on `as const` are not an ArkTS replacement for enums
 
 ### Keep Member Values Simple and Stable
 
@@ -275,6 +371,34 @@ enum Environment {
 
 Avoid mixing member value types or relying on runtime-computed values for enum members.
 
+For example, this TypeScript style should not be used in ArkTS:
+
+```typescript
+enum ResultCode {
+  Ok = 0,
+  Error = 'error'
+}
+```
+
+Use one consistent representation instead:
+
+```typescript
+enum ResultCode {
+  Ok = 'ok',
+  Error = 'error'
+}
+```
+
+Likewise, do not depend on runtime computation for enum values:
+
+```typescript
+enum BuildStage {
+  Parse = 1,
+  Analyze = 2,
+  Emit = 3
+}
+```
+
 ### Do Not Merge Enum Declarations
 
 Keep each enum compact and complete in one place:
@@ -288,6 +412,17 @@ enum Role {
 ```
 
 Do not split one enum across multiple declarations.
+
+### Do Not Rely on TypeScript-Only Enum Patterns
+
+Some enum techniques described in general TypeScript references are not the right model for ArkTS documentation and examples:
+
+- do not rely on heterogeneous enums
+- do not rely on runtime-computed enum members
+- do not rely on declaration merging
+- do not replace enums with `as const` object patterns, because `as const` is not supported in ArkTS
+
+When the valid values are fixed and shared across the program, prefer a normal `enum` or `const enum` with simple compile-time member values.
 
 These restrictions keep enums simple, readable, and reliable as fixed sets of named values.
 

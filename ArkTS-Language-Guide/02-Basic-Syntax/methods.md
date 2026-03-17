@@ -6,6 +6,8 @@ A method is a function that belongs to a class. Methods typically read or update
 
 In ArkTS, methods are also part of a class's explicit structure. They should be defined in the class body, called through the instance or type, and used to keep state-related logic close to the data it affects. This makes object behavior easier to discover and harder to misuse.
 
+Methods are still functions, so they can take parameters, return values, and call other methods. The difference is that a method is attached to a type and participates in that type's explicit API.
+
 ## Instance Methods
 
 Define an instance method directly in the class body:
@@ -30,6 +32,8 @@ console.info(counter.value); // 1
 
 Instance methods operate on the state of a specific object. That is why they are called on an instance rather than on the class itself.
 
+Instance methods also have direct access to the instance's fields and to other instance methods of the same class. That makes them the natural place for behavior that depends on object state.
+
 ## Methods with Parameters
 
 Methods accept parameters just like ordinary functions:
@@ -53,6 +57,40 @@ class Timer {
   }
 }
 ```
+
+Methods can also use the same parameter features as ordinary functions.
+
+### Optional and Default Parameters
+
+Use optional or default parameters when the method naturally supports more than one common calling style:
+
+```typescript
+class TextPrinter {
+  printLine(text: string, prefix: string = '[INFO]'): void {
+    console.info(`${prefix} ${text}`);
+  }
+}
+```
+
+Default parameters often keep the method simpler than creating several near-identical variants.
+
+### Rest Parameters
+
+Use rest parameters when the method needs to accept a variable number of values:
+
+```typescript
+class SumBuilder {
+  addAll(...values: number[]): number {
+    let total: number = 0;
+    for (let value of values) {
+      total += value;
+    }
+    return total;
+  }
+}
+```
+
+This keeps the API explicit while still allowing flexible calls.
 
 ## Methods That Return Values
 
@@ -184,6 +222,17 @@ class ProgressTracker {
 
 The method protects the object from invalid state.
 
+## Methods as Part of a Class API
+
+Because methods live on the class, they should express stable, intentional behavior. A good method usually does one of these jobs:
+
+- updates object state safely
+- answers a question about the current object
+- coordinates several internal steps
+- exposes behavior that conceptually belongs to the type
+
+That is why methods are usually clearer than scattered helper logic around the class.
+
 ## Methods Calling Other Methods
 
 Methods often collaborate inside the same class:
@@ -207,6 +256,8 @@ class Order {
 ```
 
 This keeps related logic grouped together and avoids repeating calculations in multiple places.
+
+When a method builds on another method, the class API stays easier to maintain because shared logic remains in one place.
 
 ## Static Methods
 
@@ -239,6 +290,18 @@ class IdGenerator {
 ```
 
 Call a static method on the class itself, not on an object instance.
+
+In ArkTS, static methods should not rely on `this`. If a static method needs another static member, prefer the explicit class name:
+
+```typescript
+class MathHelper {
+  static scale: number = 2;
+
+  static double(value: number): number {
+    return value * MathHelper.scale;
+  }
+}
+```
 
 ## Methods and Callbacks
 
@@ -280,6 +343,32 @@ class Reporter {
 This works well with ArkTS restrictions on nested function declarations.
 
 Use this pattern for short, local-only helpers. If the helper becomes reusable or important to the public behavior of the class, promote it to a named method.
+
+## Overload-Style Method Design
+
+Methods can be designed to support several calling patterns, but not every such API needs overloads.
+
+In ArkTS guide-style code, prefer these options first:
+
+- union types
+- optional parameters
+- default parameters
+- separate clearly named methods
+
+For example, this kind of method is often clear without overloads:
+
+```typescript
+class Greeter {
+  greet(name: string, title?: string): string {
+    if (title != undefined) {
+      return `Hello, ${title} ${name}`;
+    }
+    return `Hello, ${name}`;
+  }
+}
+```
+
+Use overload-style design only when the supported call shapes are meaningfully different and a single straightforward signature would be harder to understand.
 
 ## Read-Only and Query-Style Methods
 
@@ -330,8 +419,11 @@ If a method starts handling several unrelated concerns, split it before the clas
 ArkTS keeps methods more static than JavaScript:
 
 - reassigning object methods at runtime is not supported
+- prototype assignment is not supported
 - nested function declarations inside methods are not supported
+- function expressions are not supported
 - using `this` inside stand-alone functions is not supported
+- using `this` inside static methods is not supported
 - `Function.call` and `Function.apply` are not supported
 - `Function.bind` is not supported
 
@@ -354,6 +446,24 @@ Do not patch methods in later:
 // logger.info = otherFunction;
 ```
 
+Do not move method definitions onto a type later through prototype updates either. In ArkTS, behavior should be declared where the class is declared.
+
+### Prefer Class-Declared Behavior Over Runtime Patching
+
+JavaScript often treats methods as something that can be replaced or attached later. ArkTS does not.
+
+Prefer patterns like these:
+
+- declare methods directly in the class body
+- use inheritance when behavior varies by subtype
+- use wrapper functions when behavior needs external coordination
+
+Avoid patterns like these:
+
+- assigning a new function to an existing object's method
+- adding methods through `prototype`
+- taking a stand-alone function that uses `this` and attaching it to an object later
+
 ### Do Not Rely on Function-Style `this`
 
 ArkTS expects `this` to be used in conventional class methods, not in detached stand-alone functions:
@@ -369,6 +479,8 @@ class Clock {
 ```
 
 This is better than passing methods around and trying to recover `this` with `bind()`, `call()`, or `apply()`.
+
+If logic genuinely belongs to the instance, keep it as an instance method. If it does not need instance state, make it a static method or a separate helper function that does not depend on `this`.
 
 ### Use Arrow Functions for Local Logic
 
@@ -388,4 +500,18 @@ class Formatter {
 
 This preserves a stable class shape and keeps behavior visible where the class is declared.
 
-For class declarations, see `classes.md`. For access modifiers on members, see `properties.md`. For inherited methods, see `inheritance.md`.
+Arrow functions are also the correct local alternative when JavaScript examples would use a function expression. ArkTS does not support function expressions, so helper logic inside a method should stay in arrow form.
+
+### Do Not Detach `this`-Dependent Methods
+
+In JavaScript and TypeScript, developers sometimes pass an instance method around as if it were an ordinary function and later restore its receiver with `bind`, `call`, or `apply`. That style does not fit ArkTS.
+
+Prefer one of these approaches instead:
+
+- call the method on the instance directly
+- wrap the call in an arrow function
+- move shared logic into a helper that does not rely on `this`
+
+This keeps method behavior explicit and avoids context-related surprises.
+
+For class declarations, see `classes.md`. For access modifiers and accessors, see `properties.md`. For inherited methods, see `inheritance.md`.

@@ -60,6 +60,62 @@ task.completed = task.progress === 100;
 
 If state changes need validation or side effects, move the update behind a method instead of exposing raw writes everywhere.
 
+## Computed Properties
+
+Not every useful property needs its own stored value. A computed property derives its value from other fields through a getter:
+
+```typescript
+class Rectangle {
+  width: number = 0;
+  height: number = 0;
+
+  get area(): number {
+    return this.width * this.height;
+  }
+}
+
+let rectangle: Rectangle = new Rectangle();
+rectangle.width = 10;
+rectangle.height = 5;
+console.info(rectangle.area); // 50
+```
+
+`area` behaves like a property at the call site, but its value is computed from `width` and `height` every time it is read.
+
+### Computed Properties with Setters
+
+Use a setter when writing the property should update other stored fields in a controlled way:
+
+```typescript
+class Temperature {
+  private celsiusValue: number = 0;
+
+  get celsius(): number {
+    return this.celsiusValue;
+  }
+
+  set celsius(value: number) {
+    this.celsiusValue = value;
+  }
+
+  get fahrenheit(): number {
+    return this.celsiusValue * 9 / 5 + 32;
+  }
+
+  set fahrenheit(value: number) {
+    this.celsiusValue = (value - 32) * 5 / 9;
+  }
+}
+```
+
+This pattern is useful when:
+
+- one public property is derived from another
+- writes must preserve an invariant
+- the class should expose a simple API while keeping storage details private
+
+If a getter and setter only expose a field with no validation, conversion, or derived behavior, a normal public field is often clearer.
+
 ## Default Values
 
 Provide defaults when a sensible initial value exists:
@@ -129,9 +185,36 @@ class Session {
 
 The `active` flag may change, but `userId` should not.
 
+### Read-Only Computed Properties
+
+A computed property that only has a getter is read-only:
+
+```typescript
+class UserProfile {
+  firstName: string;
+  lastName: string;
+
+  constructor(firstName: string, lastName: string) {
+    this.firstName = firstName;
+    this.lastName = lastName;
+  }
+
+  get fullName(): string {
+    return `${this.firstName} ${this.lastName}`;
+  }
+}
+```
+
+This is different from `readonly`:
+
+- `readonly` protects a stored value after initialization
+- a getter-only property does not store the derived value at all
+
+Use a getter-only property when the value is always derived from other state and should not be assigned independently.
+
 ## Optional and Nullable State
 
-ArkTS guide examples should model absence explicitly. A common pattern is a nullable property:
+ArkTS guide examples should model absence explicitly. For class state, a common pattern is a nullable property:
 
 ```typescript
 class Profile {
@@ -167,6 +250,21 @@ function displayNickname(profile: Profile): string {
 ```
 
 Explicit nullable modeling makes these cases visible in code.
+
+### Optional Interface Input vs. Class State
+
+Optional properties and nullable fields solve different problems.
+
+For input objects and lightweight contracts, an interface may use `?` to mean that the caller can omit a value:
+
+```typescript
+interface DisplayOptions {
+  title: string;
+  subtitle?: string;
+}
+```
+
+For class state, prefer fields that are always declared and explicitly initialized. If a value may be unavailable for part of the object's lifetime, use `null`, a default value, or another state field instead of leaving the shape ambiguous.
 
 ## Public, Private, and Protected Properties
 
@@ -324,6 +422,8 @@ This means:
 - indexed signatures are not supported for class-style property modeling
 - dynamic field access by arbitrary index is not supported
 - property names should be regular declared identifiers
+- constructor parameter properties are not supported
+- definite assignment assertions should not be a normal property initialization strategy
 
 ### Declare Properties Explicitly
 
@@ -344,6 +444,32 @@ Do not teach patterns like:
 // delete device.name;
 ```
 
+### Prefer Explicit Initialization Over `!`
+
+ArkTS code is clearest when a property's first valid value is visible at declaration time or in the constructor:
+
+```typescript
+class Job {
+  id: string;
+  result: string | null = null;
+
+  constructor(id: string) {
+    this.id = id;
+  }
+}
+```
+
+Avoid teaching `!` as the normal way to silence initialization checks:
+
+```typescript
+// Avoid patterns such as:
+// class Job {
+//   result!: string;
+// }
+```
+
+If a value is not available yet, model that state directly with `null`, a default value, or a constructor requirement.
+
 ### Do Not Use Index-Based Field Access for Class State
 
 Class state should be modeled with named fields, not dynamic property lookup:
@@ -360,12 +486,23 @@ console.info(point.x + point.y);
 
 This is clearer and matches ArkTS's static object model.
 
+### Use Accessors for Derived or Controlled State
+
+ArkTS can expose property-style APIs with `get` and `set`, but they should serve a real design purpose:
+
+- expose derived values such as `area` or `fullName`
+- translate between public units and private storage
+- validate or normalize assignments
+
+Do not use accessors just to wrap a field without changing behavior.
+
 ### Model Absence Explicitly
 
 If a value may be unavailable, use one of these patterns instead of removing the property:
 
 - a default value
 - `null`
+- an optional property on an interface input object
 - a separate boolean state field
 - a method that validates access
 

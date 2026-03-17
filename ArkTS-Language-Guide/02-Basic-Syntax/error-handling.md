@@ -21,6 +21,8 @@ function divide(a: number, b: number): number {
 
 Throw an error when the function cannot continue meaningfully.
 
+In ArkTS, `throw` must use `Error` or a derived class. Do not throw arbitrary values such as strings or numbers.
+
 Typical reasons to throw include:
 
 - invalid arguments
@@ -71,6 +73,8 @@ try {
 
 The `catch` block runs only when an exception escapes from the `try` block.
 
+In ArkTS, keep the `catch` parameter untyped. Patterns such as `catch (error: unknown)` or `catch (error: any)` are not used in ArkTS examples.
+
 Catch errors where the program can actually do something useful, such as:
 
 - retrying
@@ -102,6 +106,8 @@ Typical `finally` work includes:
 
 `finally` is about cleanup, not normal result handling.
 
+Do not use `return`, `throw`, `break`, or `continue` inside `finally`. Those statements can hide the original control flow or replace an exception that should keep propagating.
+
 ## Custom Error Types
 
 Create a class derived from `Error` when the program benefits from a more specific failure category:
@@ -131,6 +137,20 @@ class ConfigError extends Error {
 ```
 
 Use specific error classes when callers should react differently to different kinds of failure.
+
+They are also useful in `catch` blocks:
+
+```typescript
+try {
+  requireName(null);
+} catch (error) {
+  if (error instanceof ValidationError) {
+    console.info(error.message);
+  } else {
+    throw error as Error;
+  }
+}
+```
 
 ## Validating Inputs
 
@@ -186,7 +206,20 @@ class StartupError extends Error {
 }
 ```
 
-This is useful when lower-level details are not helpful to the caller and the API should expose a clearer abstraction.
+This is useful when lower-level details are not helpful to the caller and the API should expose a clearer abstraction:
+
+```typescript
+function readPort(text: string): number {
+  try {
+    return parsePort(text);
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      throw new StartupError(`Invalid startup configuration: ${error.message}`);
+    }
+    throw error as Error;
+  }
+}
+```
 
 ## Error Handling in Async Code
 
@@ -206,6 +239,8 @@ async function showResult(task: Promise<string>): Promise<void> {
 The same control-flow ideas apply; only the source of the failure changes.
 
 If an awaited promise rejects, control moves to the nearest surrounding `catch` just like with synchronous exceptions.
+
+This chapter focuses on `try`/`catch` around `await`. For Promise callback styles such as `.catch()` and `.finally()`, see the concurrency chapter.
 
 ## Error Messages and API Design
 
@@ -282,6 +317,26 @@ try {
 
 Do not add a type annotation to the `catch` variable in ArkTS examples.
 
+If you need more specific error information, narrow with `instanceof` or use a type assertion after entering the `catch` block.
+
+### Keep `finally` Focused on Cleanup
+
+Use `finally` to release resources and restore state, not to change the outcome of the `try` statement.
+
+Avoid patterns like this:
+
+```typescript
+function finish(): number {
+  try {
+    return 1;
+  } finally {
+    return 2;
+  }
+}
+```
+
+The `return` in `finally` replaces the earlier result. Similar problems occur with `throw`, `break`, and `continue`.
+
 These restrictions reinforce a more disciplined exception model: exceptions are explicit, structured, and tied to real failure states.
 
-For control flow shaped by exceptions, see `control-flow.md`. For async error propagation, see `concurrency.md`.
+For control flow shaped by exceptions, see `control-flow.md`. For async error propagation, see `async-concurrency-overview.md`.

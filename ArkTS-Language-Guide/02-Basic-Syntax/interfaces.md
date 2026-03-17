@@ -172,6 +172,54 @@ interface SessionInfo {
 
 The interface describes how the API should be used, not how the class is implemented internally.
 
+Interfaces may also declare optional properties with `?`:
+
+```typescript
+interface PaintOptions {
+  color: string;
+  opacity?: number;
+}
+```
+
+An optional property may be omitted by the caller, but if it is present it must still match the declared type.
+
+When reading an optional property, handle the possibility that it is `undefined`:
+
+```typescript
+function describePaint(options: PaintOptions): string {
+  if (options.opacity === undefined) {
+    return options.color;
+  }
+  return `${options.color} (${options.opacity})`;
+}
+```
+
+Optional properties are useful when a value has a few legitimate variants, but the core contract is still stable.
+
+## Use Named Interfaces Instead of Inline Object Type Declarations
+
+TypeScript often uses inline object type declarations in function parameters:
+
+```typescript
+// Common TypeScript style:
+// function printPoint(point: { x: number; y: number }): void { ... }
+```
+
+ArkTS does not support using object literal type declarations in place. Declare a named interface or class instead:
+
+```typescript
+interface PointLike {
+  x: number;
+  y: number;
+}
+
+function printPoint(point: PointLike): void {
+  console.info(`${point.x}, ${point.y}`);
+}
+```
+
+This keeps the contract reusable, makes APIs easier to read, and matches ArkTS's requirement for explicit named types.
+
 ## Method Requirements
 
 Interfaces can also require behavior:
@@ -268,16 +316,19 @@ If an interface becomes too broad, split it into smaller contracts instead of gr
 
 ArkTS interfaces are more restrictive than TypeScript interfaces in several important ways:
 
-- structural typing should not be relied on in the same way as TypeScript
+- structural typing is not supported
 - indexed signatures are not supported
+- call signatures in object types are not supported
 - constructor signatures in interfaces are not supported
-- interfaces cannot extend classes
 - declaration merging is not supported
-- `implements` applies to interfaces, not classes
+- interfaces cannot extend classes
+- classes cannot appear in an `implements` clause
 
 ### Do Not Treat Interfaces as Loose Shape Matching
 
-In TypeScript, interface use often leans on structural compatibility. In ArkTS, treat interfaces as explicit contracts:
+In TypeScript, interface use often leans on structural compatibility. In ArkTS, two unrelated types should not be treated as interchangeable just because they happen to expose similar members.
+
+Use an explicit relationship instead:
 
 ```typescript
 interface Named {
@@ -293,7 +344,7 @@ class Customer implements Named {
 }
 ```
 
-This is clearer than assuming that any unrelated class with a `name` field should automatically count as the same kind of thing.
+This is clearer than assuming that any unrelated class with a `name` field should automatically count as the same kind of thing. If several types must be accepted through one API, define a shared interface and implement it explicitly.
 
 ### Do Not Use Indexed Signatures
 
@@ -306,7 +357,35 @@ Do not model dictionary-style dynamic data with interface index signatures:
 // }
 ```
 
-For dynamic key-value associations, use a `Map<K, V>` instead.
+For dynamic key-value associations, use a `Map<K, V>` instead. For indexed sequential data, use arrays.
+
+### Do Not Use Call Signatures in Interface-Like Object Types
+
+TypeScript can describe callable objects with additional properties. ArkTS does not support this pattern.
+
+```typescript
+// Avoid TypeScript-style patterns such as:
+// interface DescribableFunction {
+//   description: string;
+//   (value: number): boolean;
+// }
+```
+
+If a value needs both state and behavior, use a class with a normal method:
+
+```typescript
+class ThresholdChecker {
+  description: string;
+
+  constructor(description: string) {
+    this.description = description;
+  }
+
+  check(value: number): boolean {
+    return value > 10;
+  }
+}
+```
 
 ### Do Not Put Constructor Signatures in Interfaces
 
@@ -323,6 +402,62 @@ Keep each interface declaration complete in one place. Do not spread one interfa
 ### Interfaces Cannot Extend Classes
 
 If shared implementation is needed, use class inheritance. If shared requirements are needed, use interface inheritance.
+
+Convert class state that should become part of a contract into a separate interface:
+
+```typescript
+interface ControlState {
+  state: number;
+}
+
+interface SelectableControl extends ControlState {
+  select(): void;
+}
+```
+
+### Avoid Conflicting Inherited Method Shapes
+
+When one interface extends multiple interfaces, inherited members must remain compatible. Do not create a combined interface that inherits methods with the same parameter list but incompatible return types.
+
+If two capabilities need different result shapes, give them different method names instead of trying to merge them into one ambiguous member.
+
+### Classes Only Implement Interfaces
+
+ArkTS does not allow a class to appear inside an `implements` clause.
+
+Use:
+
+- `extends` for class-to-class inheritance
+- `implements` for class-to-interface conformance
+
+### Be Careful with Object Literal Initialization
+
+ArkTS can use object literals for some interface values when the target interface is explicit and contains only data properties:
+
+```typescript
+interface PointData {
+  x: number;
+  y: number;
+}
+
+let point: PointData = { x: 3, y: 4 };
+```
+
+However, do not rely on object literals to initialize interface-style values when the contract includes methods or other restricted patterns:
+
+```typescript
+interface Formatter {
+  format(value: string): string;
+}
+
+class PlainFormatter implements Formatter {
+  format(value: string): string {
+    return value;
+  }
+}
+```
+
+For behavior-rich contracts, a class implementation is the clearest and safest ArkTS style.
 
 These restrictions push ArkTS interface design toward explicit contracts with clear ownership and intent.
 

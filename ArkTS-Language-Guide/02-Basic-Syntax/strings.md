@@ -6,6 +6,8 @@ Strings appear throughout ArkTS code: UI labels, log messages, file names, JSON 
 
 This chapter covers how to write string literals, combine and compare strings, inspect text with common APIs, and convert between strings and other types in an ArkTS-friendly way.
 
+In type annotations, use `string`. Do not treat `String` as the normal type form for everyday ArkTS code.
+
 ## String Literals
 
 The simplest way to create a string is with a string literal. ArkTS supports both single-quoted and double-quoted literals:
@@ -96,6 +98,26 @@ Common escapes include:
 
 Use escapes when they make the literal more accurate. Do not overuse them when a template literal or a different quote style would be clearer.
 
+### Hexadecimal and Unicode Escapes
+
+ArkTS string literals also support hexadecimal and Unicode escape forms:
+
+```typescript
+let copyright: string = '\xA9';
+let latinCapitalAWithRing: string = '\u00C5';
+let rareCharacter: string = '\u{2F804}';
+
+console.info(copyright);            // ©
+console.info(latinCapitalAWithRing); // Å
+console.info(rareCharacter);
+```
+
+These forms are useful when:
+
+- a character would be hard to type directly
+- source files must stay visually unambiguous
+- examples need to show the exact code point being used
+
 ## Empty Strings and Mutability
 
 An empty string is still a valid `string` value:
@@ -174,6 +196,16 @@ function describeUser(name: string, age: number, active: boolean): string {
 }
 ```
 
+If a template literal must contain a backtick or the `${` sequence as plain text, escape it explicitly:
+
+```typescript
+let codeSample: string = `Use \`name\` as the field key.`;
+let placeholderText: string = `Template syntax starts with \${expression}.`;
+
+console.info(codeSample);
+console.info(placeholderText);
+```
+
 ## Working with Characters and Length
 
 Use `length` to inspect the size of a string:
@@ -208,6 +240,16 @@ This style is especially useful when:
 - validating a format character by character
 - building a normalized result
 - counting separators such as `-`, `_`, or `.`
+
+For most application code, `length` and `charAt()` are practical and readable. Keep in mind that they operate on UTF-16 code units, so some Unicode characters may take more than one position:
+
+```typescript
+let symbol: string = '🙂';
+console.info(symbol.length); // 2
+console.info(symbol.charAt(0));
+```
+
+That detail matters mainly when you validate or slice user-facing text containing emoji or less common Unicode characters.
 
 ## Common String Operations
 
@@ -468,6 +510,7 @@ Most string syntax looks familiar, but several JavaScript and TypeScript habits 
 - Do not rely on unary `+` to convert a string to a number.
 - Do not use `any` or `unknown` to bypass text validation.
 - Do not use dynamic property access patterns as a substitute for proper string processing.
+- Do not introduce TypeScript-only string literal types, template literal types, or `as const` guidance in ArkTS string examples.
 - Prefer explicit parsing and explicit return values in helper functions.
 
 The following JavaScript-style code is not an ArkTS-friendly pattern:

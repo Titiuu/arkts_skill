@@ -88,6 +88,8 @@ let extended: number[] = base.concat([4, 5]);
 console.info(extended); // [1, 2, 3, 4, 5]
 ```
 
+Prefer these explicit creation styles over JavaScript patterns such as `Array(length)` or manually stretching `length`. In ArkTS, it is better to construct arrays with real elements from the beginning, or start from `[]` and append values as they are produced.
+
 ### Avoid Sparse or Dynamically Shaped Arrays
 
 JavaScript arrays can behave like loosely shaped objects, but that is not a good ArkTS model. Prefer dense, explicitly typed arrays:
@@ -97,6 +99,13 @@ let queue: string[] = ['A', 'B', 'C'];
 ```
 
 Do not teach patterns that depend on assigning arbitrary non-index properties or treating arrays as general objects.
+
+Avoid examples that rely on:
+
+- empty slots in sparse arrays
+- writing `array.length = ...` to reshape the array
+- assigning custom properties such as `array.label = 'queue'`
+- iterating arrays with `for...in`
 
 ## Accessing and Modifying Arrays
 
@@ -118,6 +127,16 @@ values.push(30);
 
 let removed: number | undefined = values.pop();
 console.info(removed); // 30
+```
+
+You can also add or remove values at the front of an array:
+
+```typescript
+let pending: string[] = ['compile', 'test'];
+pending.unshift('clean');
+
+let firstStep: string | undefined = pending.shift();
+console.info(firstStep); // clean
 ```
 
 Insert or remove items at a position with `splice()`:
@@ -150,6 +169,19 @@ if (lastItem !== undefined) {
 ```
 
 This is better than assuming the array always contains data.
+
+The same idea applies to search operations such as `find()`:
+
+```typescript
+let candidates: number[] = [3, 7, 10, 14];
+let firstEven: number | undefined = candidates.find((value: number): boolean => {
+  return value % 2 === 0;
+});
+
+if (firstEven !== undefined) {
+  console.info(firstEven); // 10
+}
+```
 
 ## Iterating Over Arrays
 
@@ -184,6 +216,8 @@ Choose the style that best matches the task:
 - indexed `for` loops when positions matter
 - `forEach()` for short, local operations
 
+Do not use `for...in` for arrays. It is a poor match for ordered collection traversal and encourages a JavaScript object-property view that ArkTS code should avoid.
+
 ## Useful Array Operations
 
 Arrays provide practical helpers for common transformations:
@@ -215,6 +249,32 @@ Some other commonly used operations are:
 let modules: string[] = ['syntax', 'types', 'generics'];
 console.info(modules.includes('types')); // true
 console.info(modules.slice(0, 2).join(', ')); // syntax, types
+```
+
+Boolean checks across a collection are also common:
+
+```typescript
+let results: number[] = [88, 91, 76];
+let allPassed: boolean = results.every((value: number): boolean => {
+  return value >= 60;
+});
+let hasExcellent: boolean = results.some((value: number): boolean => {
+  return value >= 90;
+});
+
+console.info(allPassed);    // true
+console.info(hasExcellent); // true
+```
+
+When you need to combine many values into one result, use `reduce()`:
+
+```typescript
+let expenses: number[] = [120, 80, 50];
+let total: number = expenses.reduce((sum: number, current: number): number => {
+  return sum + current;
+}, 0);
+
+console.info(total); // 250
 ```
 
 ### Transforming Data with Arrays
@@ -253,6 +313,8 @@ console.info(tags.size); // 2
 ```
 
 Use a set when membership matters more than ordering, and duplicates should be ignored automatically.
+
+Sets are iterated in insertion order. That means values come back in the order they were first added, even though the main purpose of a set is uniqueness rather than indexed access.
 
 Sets are useful for:
 
@@ -332,6 +394,7 @@ console.info(capitals.get('China')); // Beijing
 ```
 
 Maps are the preferred collection when values are looked up by a key instead of position.
+Like sets, maps preserve insertion order when you iterate over their entries.
 
 Use a map when:
 
@@ -339,6 +402,34 @@ Use a map when:
 - the set of keys is discovered over time
 - key-value lookup is the main operation
 - a plain object would otherwise be used as a dictionary
+
+### Maps vs Plain Objects
+
+In JavaScript, plain objects are often used as ad hoc dictionaries. That is not the right default in ArkTS.
+
+Use a `Map<K, V>` when keys are data discovered at runtime:
+
+```typescript
+let labels: Map<string, string> = new Map<string, string>();
+labels.set('home.title', 'Home');
+labels.set('profile.title', 'Profile');
+```
+
+Use a class or interface when the property names are fixed and part of the data model:
+
+```typescript
+interface UserProfile {
+  name: string;
+  city: string;
+}
+
+let profile: UserProfile = {
+  name: 'Ada',
+  city: 'London'
+};
+```
+
+This distinction matters in ArkTS because indexed signatures and JavaScript-style dynamic object expansion are restricted.
 
 ## Creating and Updating Maps
 
@@ -533,10 +624,10 @@ These patterns appear often in parsing, analytics, and UI state management.
 ArkTS intentionally avoids several dynamic collection-like patterns from TypeScript and JavaScript:
 
 - indexed signatures are not supported
-- `for...in` is not supported for object-property iteration
 - object layout cannot be changed at runtime
 - dynamic property access is restricted
-- destructuring examples should be replaced with explicit indexing or property access
+- many JavaScript dictionary patterns should become `Map<K, V>`
+- examples that rely on destructuring should often be rewritten with explicit indexing or property access
 
 That means a plain object should not be taught as a generic dictionary:
 
@@ -561,6 +652,8 @@ for (let item of ['a', 'b', 'c']) {
   console.info(item);
 }
 ```
+
+Typed arrays such as `Int32Array` also exist in ArkTS, but they serve more specialized numeric-storage scenarios. For most everyday collection code, ordinary arrays, sets, and maps are the right starting point.
 
 ArkTS collection code should make the data model explicit. If the program needs ordered values, use an array. If it needs uniqueness, use a set. If it needs key-value lookup, use a map. This fits ArkTS's static object model much better than dynamic object tricks.
 

@@ -30,6 +30,19 @@ function firstElement<T>(items: T[]): T | undefined {
 
 This is the core reason generics exist: one algorithm can stay reusable while the type remains precise.
 
+Another simple example is an identity-style function:
+
+```typescript
+function identity<T>(value: T): T {
+  return value;
+}
+
+let text: string = identity<string>('ArkTS');
+let count: number = identity<number>(42);
+```
+
+The function does not just accept "some value". It preserves the exact type relationship between the argument and the result.
+
 ## Generic Functions
 
 Add a type parameter in angle brackets:
@@ -50,6 +63,31 @@ Good generic functions usually make one or more type relationships visible:
 - input element type to output element type
 - callback input type to callback result type
 - stored value type to retrieved value type
+
+## Working with Generic Type Variables
+
+Inside a generic function, a type parameter stands for an unknown type. That means the code can only use operations that are valid for every possible type matching the signature.
+
+For example, this generic function is fine:
+
+```typescript
+function echo<T>(value: T): T {
+  return value;
+}
+```
+
+But if the function tries to use a property that is not guaranteed to exist, the code is no longer valid for all `T`.
+
+To access `.length`, the function must say so in the type:
+
+```typescript
+function logArrayLength<T>(items: T[]): T[] {
+  console.info(items.length);
+  return items;
+}
+```
+
+This works because arrays always have a `length` property. The important rule is: generic code can only use capabilities that are visible in the declared type.
 
 ## Type Argument Inference
 
@@ -197,6 +235,33 @@ function printLength<T extends HasLength>(value: T): void {
 
 This works for strings, arrays, and other values that expose `length`.
 
+## Returning the Same Constrained Type
+
+When a generic function returns `T`, it promises to return the same concrete type that came in, not just any value that satisfies the constraint.
+
+That distinction matters:
+
+```typescript
+interface HasLength {
+  length: number;
+}
+
+function ensureMinimumLength<T extends HasLength>(value: T, minimum: number): T {
+  if (value.length >= minimum) {
+    return value;
+  }
+
+  // Not valid: this is only a HasLength value, not necessarily the same T.
+  // return { length: minimum };
+
+  return value;
+}
+```
+
+If the caller passes a `string[]`, the return type is still `string[]`. If the caller passes a custom class that has a `length` field, the return type is that same class type. Returning some other object with only a `length` property would break that promise.
+
+Use constraints to describe required capabilities, but remember that `T extends SomeType` still means "one specific subtype chosen by the caller".
+
 ## Generic APIs and Collections
 
 Generics are especially natural with collection types:
@@ -282,15 +347,38 @@ Also prefer:
 - meaningful generic names like `Input` and `Output` when they improve clarity
 - straightforward signatures over clever type tricks
 
+Two practical rules help keep generic APIs readable and inferable:
+
+- use the type parameter itself when possible, instead of immediately replacing it with a broader constrained type
+- if a type parameter appears in only one meaningful position, reconsider whether the function really needs to be generic
+
+For example, this generic function is usually unnecessary:
+
+```typescript
+function greet<T extends string>(name: T): void {
+  console.info('Hello, ' + name);
+}
+```
+
+This simpler version is often better:
+
+```typescript
+function greet(name: string): void {
+  console.info('Hello, ' + name);
+}
+```
+
 ## ArkTS Restrictions That Affect Generics
 
 ArkTS supports practical generics, but it does not support the full TypeScript type-manipulation toolbox:
 
 - conditional types are not supported
+- `infer` is not supported
 - mapped types are not supported
 - indexed access types are not supported
-- some generic inference cases are more limited than in TypeScript
 - only a subset of TypeScript utility types is supported
+- generic type inference is more limited than in TypeScript
+- structural typing is not supported
 
 That means ArkTS generics should focus on:
 
@@ -298,6 +386,48 @@ That means ArkTS generics should focus on:
 - reusable classes
 - reusable interfaces
 - simple constraints
+
+### Generic Type Inference Is Limited
+
+ArkTS can infer generic type arguments from function parameters in many common cases:
+
+```typescript
+function choose<T>(left: T, right: T): T {
+  return Math.random() < 0.5 ? left : right;
+}
+
+let value: number = choose(10, 20);
+```
+
+However, ArkTS does not infer a generic type argument from the return type alone:
+
+```typescript
+function makeValue<T>(): T {
+  return 'hello' as T;
+}
+
+let message: string = makeValue<string>();
+```
+
+When the compiler cannot determine `T` from the arguments, write the type argument explicitly.
+
+### Prefer Explicit Contracts Over Structural Assumptions
+
+TypeScript often allows generic code to rely on structural compatibility between unrelated types. ArkTS does not support structural typing, so generic APIs should use explicit interfaces, inheritance, or declared class types when a shared contract is required.
+
+For example, this kind of contract is clear and works well in ArkTS:
+
+```typescript
+interface Named {
+  name: string;
+}
+
+function printName<T extends Named>(value: T): void {
+  console.info(value.name);
+}
+```
+
+The shared capability is declared explicitly instead of being left to structural comparison.
 
 ### Prefer Value-Level Reuse Over Type-Level Tricks
 

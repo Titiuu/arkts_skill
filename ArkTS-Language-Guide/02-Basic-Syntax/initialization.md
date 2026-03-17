@@ -88,7 +88,7 @@ class UserSession {
 
 ## Initialization Order
 
-A good mental model for reading initialization is:
+For a class without inheritance, a good mental model is:
 
 1. declare fields
 2. apply field defaults
@@ -103,6 +103,35 @@ To keep initialization easy to reason about:
 - avoid spreading essential setup across unrelated methods
 
 The goal is that a reader can understand an object's starting state without hunting through the file.
+
+### Initialization Order in Inheritance
+
+In a derived class, the order is more specific:
+
+1. base-class field defaults are applied
+2. the base-class constructor runs
+3. derived-class field defaults are applied
+4. the derived-class constructor runs
+
+This means a base-class constructor sees the base-class state, not the final derived-class state:
+
+```typescript
+class BaseMessage {
+  label: string = 'base';
+
+  constructor() {
+    console.info(this.label);
+  }
+}
+
+class DetailedMessage extends BaseMessage {
+  label: string = 'derived';
+}
+
+let message: DetailedMessage = new DetailedMessage(); // prints 'base'
+```
+
+When a base constructor runs, derived fields have not finished initializing yet. Avoid designs that depend on subclass field values already being available during base-class construction.
 
 ## Required, Defaulted, and Deferred State
 
@@ -152,6 +181,24 @@ class Session {
 ```
 
 After the instance is created, `id` should not be reassigned. This makes `readonly` a natural fit for identifiers and other creation-time facts.
+
+In ArkTS, `readonly` works best when the value is established in one of two explicit places:
+
+- at the field declaration
+- in the constructor
+
+```typescript
+class BuildInfo {
+  readonly version: string = '1.0.0';
+  readonly buildId: string;
+
+  constructor(buildId: string) {
+    this.buildId = buildId;
+  }
+}
+```
+
+This keeps immutable state visible at the point where the instance is created.
 
 ## Nullable Properties During Initialization
 
@@ -318,12 +365,18 @@ ArkTS removes several TypeScript conveniences in order to keep initialization ex
 - constructor parameter properties are not supported
 - definite assignment assertions are not supported
 - class fields must be declared in the class body
+- object literal initialization is only supported in limited cases
 
 ### Declare Fields in the Class Body
 
 Instead of TypeScript-style constructor shorthand, declare each field explicitly and assign it in the constructor:
 
 ```typescript
+// Avoid TypeScript-style constructor parameter properties such as:
+// class Order {
+//   constructor(public id: string, private total: number) {}
+// }
+
 class Order {
   id: string;
   total: number;
@@ -336,6 +389,8 @@ class Order {
 ```
 
 This style is longer, but it makes the full object layout visible in one place and aligns with ArkTS's static design.
+
+The same rule applies to modifiers such as `public`, `private`, `protected`, and `readonly`: use them on the field declaration in the class body, not on constructor parameters.
 
 ### Do Not Use Definite Assignment Assertions
 
@@ -366,5 +421,60 @@ class User {
 ```
 
 These rules reinforce one of ArkTS's core ideas: an object's structure and starting state should be visible and trustworthy from the moment it is created.
+
+### Use Object Literals Only in Supported Cases
+
+ArkTS allows some object literal initialization, but it is a restricted feature rather than the normal way to create class instances.
+
+When a class has initialization behavior, prefer `new` and the constructor:
+
+```typescript
+class ServerConfig {
+  host: string;
+  port: number;
+
+  constructor(host: string, port: number) {
+    this.host = host;
+    this.port = port;
+  }
+}
+
+let config: ServerConfig = new ServerConfig('localhost', 8080);
+```
+
+Typed object literals are appropriate only when the target class or interface is explicit and does not rely on restricted features:
+
+```typescript
+class Point {
+  x: number = 0;
+  y: number = 0;
+}
+
+let point: Point = { x: 5, y: 10 };
+```
+
+Object literal initialization is not appropriate for several common ArkTS cases:
+
+- classes with methods
+- classes with custom constructors that take parameters
+- classes with `readonly` fields
+- values typed as `Object`, `object`, or `any`
+
+For example, this should be written with `new` instead of a literal:
+
+```typescript
+class Account {
+  readonly id: string;
+  active: boolean = true;
+
+  constructor(id: string) {
+    this.id = id;
+  }
+}
+
+let account: Account = new Account('A-100');
+```
+
+This rule keeps initialization behavior tied to the declared type instead of treating a class as a loose object shape.
 
 For stored fields and property design, see `properties.md`. For class structure more broadly, see `classes.md`.

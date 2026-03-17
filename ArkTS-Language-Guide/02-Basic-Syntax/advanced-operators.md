@@ -86,9 +86,26 @@ Common compound assignments include:
 - `-=`
 - `*=`
 - `/=`
-- `%=` 
+- `%=`
 
 Use them when the updated value is conceptually "the old value, adjusted".
+
+Bitwise operators also have compound forms:
+
+```typescript
+let flags: number = 0b0101;
+flags |= 0b0010;
+flags &= 0b0111;
+console.info(flags); // 7
+```
+
+Common bitwise compound assignments include:
+
+- `&=`
+- `|=`
+- `^=`
+- `<<=`
+- `>>=`
 
 ## Comparison Operators
 
@@ -187,6 +204,54 @@ console.info(`Count: ${count}`);
 ```
 
 Use string concatenation for very small joins, and prefer interpolation when the result is a larger sentence or mixed-type output.
+
+## Bitwise Operators
+
+Bitwise operators work on the individual bits of numeric values. They are useful for masks, flags, and compact state encoding.
+
+Common bitwise operators are:
+
+- `&` for bitwise AND
+- `|` for bitwise OR
+- `^` for bitwise XOR
+- `~` for bitwise NOT
+- `<<` for left shift
+- `>>` for right shift
+
+Example:
+
+```typescript
+let left: number = 0b1100;
+let right: number = 0b1010;
+
+console.info(left & right); // 8  -> 0b1000
+console.info(left | right); // 14 -> 0b1110
+console.info(left ^ right); // 6  -> 0b0110
+console.info(~left);        // bitwise inverse
+```
+
+Shift operators move bits left or right:
+
+```typescript
+let value: number = 4; // 0b0100
+
+console.info(value << 1); // 8
+console.info(value << 2); // 16
+console.info(value >> 1); // 2
+```
+
+Bitwise code is easiest to maintain when the meaning of each bit is documented:
+
+```typescript
+let readFlag: number = 0b0001;
+let writeFlag: number = 0b0010;
+
+let permissions: number = readFlag | writeFlag;
+let canWrite: boolean = (permissions & writeFlag) !== 0;
+console.info(canWrite); // true
+```
+
+Prefer named masks over unexplained numeric literals. This makes flag-based expressions easier to review and safer to update later.
 
 ## Nullish Coalescing
 
@@ -295,15 +360,19 @@ let total: number = subtotal + tax;
 
 This is often easier to understand than one oversized expression with several unrelated operations.
 
-## ArkTS Restrictions That Affect Operators
+## ArkTS Restrictions That Affect Operators and Expressions
 
 Several JavaScript and TypeScript operators or usages are restricted in ArkTS:
 
 - unary `+`, `-`, and `~` work only on numeric values
 - `delete` is not supported
 - `in` is not supported
+- destructuring assignment is not supported
+- destructuring variable declarations are not supported
+- spread is supported only in limited array-oriented scenarios
 - the comma operator is supported only in `for` loops
 - `typeof` is allowed in expressions, not in type positions
+- `instanceof` works only with reference-type instances on the left side
 
 ### Do Not Use `delete`
 
@@ -334,9 +403,121 @@ Prefer:
 - `instanceof` for class hierarchies
 - explicit collection APIs such as `Map.has()`
 
+### Use `instanceof` Only with Reference Values
+
+ArkTS supports `instanceof`, but it is narrower than in TypeScript and JavaScript.
+
+The left side must be a reference-type instance such as an object, array, or function. Primitive values are not valid there in ArkTS.
+
+```typescript
+class Animal {}
+class Cat extends Animal {}
+
+let animal: Animal = new Cat();
+console.info(animal instanceof Cat); // true
+```
+
+Avoid JavaScript-style examples such as checking whether a primitive number is an instance of `Number`. In ArkTS, that pattern is a compile-time error instead of a runtime `false`.
+
+Detailed narrowing patterns that combine `instanceof` with `as` are covered in `type-casting.md`.
+
+### Do Not Use Destructuring Assignment
+
+ArkTS does not support destructuring assignment.
+
+Do not teach patterns like:
+
+```typescript
+// let pair: number[] = [1, 2];
+// let first = 0;
+// let second = 0;
+// [first, second] = pair;
+```
+
+Use explicit indexing or temporary variables instead:
+
+```typescript
+let pair: number[] = [1, 2];
+let first: number = pair[0];
+let second: number = pair[1];
+```
+
+When swapping values, keep the execution order explicit:
+
+```typescript
+let first: number = 1;
+let second: number = 2;
+let temporary: number = first;
+first = second;
+second = temporary;
+```
+
+### Do Not Use Destructuring Variable Declarations
+
+ArkTS also does not support destructuring directly in variable declarations.
+
+Prefer explicit property access:
+
+```typescript
+class Point {
+  x: number = 0;
+  y: number = 0;
+}
+
+let point: Point = new Point();
+let x: number = point.x;
+let y: number = point.y;
+```
+
+This style is more explicit and fits ArkTS's nominal, statically typed model.
+
+### Use Spread Only in Supported Array Scenarios
+
+ArkTS supports spread only in limited array-oriented cases. In practice, this means you should treat spread as an array convenience, not as a general object manipulation tool.
+
+Array copy remains straightforward:
+
+```typescript
+let original: number[] = [1, 2, 3];
+let copied: number[] = [...original];
+console.info(copied[1]); // 2
+```
+
+For function calls, prefer explicit arguments unless the call site is already known to match an array-based spread pattern supported by ArkTS:
+
+```typescript
+function logNumbers(x: number, y: number, z: number): void {
+  console.info(`${x}, ${y}, ${z}`);
+}
+
+let numbers: number[] = [1, 2, 3];
+logNumbers(numbers[0], numbers[1], numbers[2]);
+```
+
+Do not use object spread patterns to create reshaped objects. Prefer constructors, class initialization, or explicit property assignment.
+
 ### Use the Comma Operator Only Where ArkTS Allows It
 
 The comma operator is supported only in `for` loop headers. Avoid it elsewhere because it reduces readability and falls outside ArkTS's supported expression style.
+
+```typescript
+for (let i: number = 0, j: number = 0; i < 3; ++i, j += 2) {
+  console.info(`${i}, ${j}`);
+}
+```
+
+Outside a `for` loop header, write the steps as separate statements.
+
+### Use `typeof` Only in Expression Contexts
+
+ArkTS allows `typeof` in ordinary expressions:
+
+```typescript
+let value: string | number = 3;
+console.info(typeof value); // number
+```
+
+However, ArkTS does not support TypeScript-style type queries such as `let other: typeof value`.
 
 ### Prefer Explicit Conversion
 

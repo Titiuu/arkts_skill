@@ -148,6 +148,31 @@ class LoudDog extends Dog {
 
 Use this when the derived behavior is a refinement of the base behavior rather than a total replacement.
 
+### Derived Instances Through Base References
+
+Derived objects are commonly used through variables whose type is the base class:
+
+```typescript
+class Notification {
+  show(): string {
+    return 'notification';
+  }
+}
+
+class ErrorNotification extends Notification {
+  show(): string {
+    return 'error notification';
+  }
+}
+
+let message: Notification = new ErrorNotification();
+console.info(message.show());
+```
+
+This works because a derived class is a subtype of its base class.
+
+It also explains why an override must preserve the meaning of the base API. If code only knows that `message` is a `Notification`, calling `show()` should still behave like a valid notification display operation.
+
 ## Inherited State and Behavior
 
 A subclass automatically inherits accessible members from the base class:
@@ -180,6 +205,41 @@ console.info(manager.describe());
 
 The subclass can use inherited members directly as long as their visibility allows it.
 
+## Initialization Order in a Hierarchy
+
+When a derived object is created, initialization proceeds in a fixed order:
+
+1. base-class field defaults are applied
+2. the base-class constructor runs
+3. derived-class field defaults are applied
+4. the derived-class constructor runs
+
+For example:
+
+```typescript
+class Base {
+  label: string = 'base';
+
+  constructor() {
+    console.info(this.label);
+  }
+}
+
+class Derived extends Base {
+  label: string = 'derived';
+}
+
+let value: Derived = new Derived(); // prints "base"
+```
+
+During the base constructor, the derived part of the object has not finished its own field initialization yet.
+
+Keep this rule in mind when designing a base class:
+
+- avoid relying on subclass field values inside the base constructor
+- keep base initialization simple and predictable
+- prefer initialization logic that depends only on base-class state
+
 ## Protected Members
 
 Use `protected` when a base class wants to share internal implementation details with subclasses:
@@ -205,6 +265,50 @@ Outside code cannot access `protected` members directly. They are intended for t
 ### When to Choose `protected`
 
 Use `protected` only when subclasses genuinely need access to the member. If outside code should not see it and subclasses do not need it either, keep it `private`.
+
+Unlike `protected`, `private` members are not available in subclasses. Choose `protected` only for members that are intentionally part of the subclassing surface.
+
+## ArkTS Inheritance Boundaries
+
+ArkTS keeps inheritance explicit and class-based.
+
+### Single Inheritance
+
+A class can extend one base class:
+
+```typescript
+class Device {
+  id: string = '';
+}
+
+class Sensor extends Device {
+  unit: string = '';
+}
+```
+
+If a type needs to reuse behavior from several sources, prefer interfaces for shared contracts and composition for shared implementation.
+
+### Classes Extend Classes
+
+In ArkTS, class inheritance uses `extends`, and interfaces extend only interfaces. An interface does not inherit from a class.
+
+```typescript
+interface Identified {
+  id: string;
+}
+
+interface NamedDevice extends Identified {
+  name: string;
+}
+```
+
+Use class inheritance when you need shared implementation or stored state. Use interfaces when you need a shared public contract.
+
+### No JavaScript-Style Prototype Inheritance
+
+ArkTS does not use JavaScript's runtime prototype inheritance model. In particular, patterns based on prototype reassignment or `new.target`-driven inheritance behavior are not part of normal ArkTS class design.
+
+Write inheritance through explicit class declarations and `extends`. Avoid JavaScript patterns that mutate inheritance relationships at runtime.
 
 ## When Inheritance Helps
 
@@ -258,6 +362,8 @@ class Report implements Printable {
 
 Use class inheritance for shared implementation and shared stored state. Use interfaces for shared requirements.
 
+For abstract base classes, see `classes.md`. For migration rules that differ from TypeScript or JavaScript, see `../09-Migration-Guide/01-TypeScript-to-ArkTS/typescript-to-arkts-migration-guide.md`.
+
 ### Combining Both
 
 A class can both extend a class and implement interfaces:
@@ -294,58 +400,3 @@ A base class should:
 - remain small enough to understand easily
 
 If every subclass overrides most of the base class, the base class may not be a good abstraction.
-
-## ArkTS Restrictions That Affect Inheritance
-
-ArkTS requires inheritance relationships to be explicit:
-
-- structural typing should not be relied on as a substitute for inheritance
-- classes can implement interfaces, not classes
-- interfaces cannot extend classes
-- prototype-based inheritance tricks are not supported
-- `new.target` is not supported
-
-### Do Not Rely on Structural Similarity
-
-Two classes with the same public shape are still different types unless they are explicitly related:
-
-```typescript
-class AdminUser {
-  name: string = '';
-
-  greet(): string {
-    return `Hello, ${this.name}`;
-  }
-}
-
-class GuestUser {
-  name: string = '';
-
-  greet(): string {
-    return `Welcome, ${this.name}`;
-  }
-}
-```
-
-These classes may look similar, but ArkTS does not treat them as interchangeable just because their public members happen to line up.
-
-If shared meaning exists, introduce a common base class or an interface deliberately.
-
-### Use `implements` Only with Interfaces
-
-Do not try to use `implements` with another class. Shared implementation belongs in a base class through `extends`; shared requirements belong in interfaces through `implements`.
-
-### Do Not Use Prototype Tricks
-
-Avoid JavaScript-style prototype reassignment or runtime inheritance manipulation:
-
-```typescript
-// Avoid patterns such as:
-// Derived.prototype = Object.create(Base.prototype);
-```
-
-ArkTS expects inheritance to be declared statically in the class definition.
-
-These restrictions keep type relationships visible in the source code instead of hiding them in runtime behavior.
-
-For constructor rules in class hierarchies, see `initialization.md`. For interface-based contracts, see `interfaces.md`.

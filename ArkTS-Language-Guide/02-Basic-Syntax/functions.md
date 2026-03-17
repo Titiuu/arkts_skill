@@ -75,6 +75,29 @@ console.info(repeat('Hi', 3)); // HiHiHi
 
 Default parameters are often better than creating several tiny wrapper functions. They keep one API centered around one concept.
 
+### Optional Parameters
+
+Use `?` when a parameter may be omitted:
+
+```typescript
+function greetUser(name: string, title?: string): string {
+  if (title === undefined) {
+    return `Hello, ${name}`;
+  }
+  return `Hello, ${title} ${name}`;
+}
+
+console.info(greetUser('Ada'));
+console.info(greetUser('Ada', 'Dr.'));
+```
+
+Inside the function body, an optional parameter must be treated as a value that may be `undefined`.
+
+Optional parameters and default parameters solve related but different problems:
+
+- use `title?: string` when the argument is genuinely optional
+- use `title: string = 'Guest'` when the function should always continue with a known fallback value
+
 ### Optional-Style Parameters with Union Types
 
 When a parameter may be omitted by passing `null` or another explicit value, handle that case directly:
@@ -89,6 +112,39 @@ function describeUser(name: string, title: string | null): string {
 ```
 
 This makes the possible states visible in the type instead of leaving them implicit.
+
+### Passing Objects and Arrays
+
+Arguments are passed by value, but object and array values still refer to shared data. That means reassigning a parameter only changes the local parameter, while updating a declared property or array element changes the original value:
+
+```typescript
+class CounterState {
+  count: number;
+
+  constructor(count: number) {
+    this.count = count;
+  }
+}
+
+function incrementState(state: CounterState): void {
+  state.count += 1;
+}
+
+function replaceFirst(values: number[]): void {
+  values[0] = 99;
+}
+
+let state: CounterState = new CounterState(0);
+let values: number[] = [1, 2, 3];
+
+incrementState(state);
+replaceFirst(values);
+
+console.info(state.count); // 1
+console.info(values[0]);   // 99
+```
+
+In ArkTS, updates like these must still follow the declared type. Functions should modify only fields and elements that are already part of the value's explicit structure.
 
 ### Parameter Design Guidelines
 
@@ -239,6 +295,22 @@ function countMatches(values: string[], predicate: StringPredicate): number {
 }
 ```
 
+### Designing Callback Parameters
+
+Callback types should describe how the callback is actually invoked. If your function always passes an index, write the index as a required parameter:
+
+```typescript
+type IndexedLogger = (value: string, index: number) => void;
+
+function logEach(values: string[], callback: IndexedLogger): void {
+  for (let i = 0; i < values.length; i++) {
+    callback(values[i], i);
+  }
+}
+```
+
+Do not mark a callback parameter as optional unless the caller really may receive fewer arguments in some calls. Otherwise the function type suggests behavior that never happens and makes callback code harder to reason about.
+
 ## Arrow Functions
 
 Arrow functions are a concise way to write small function values:
@@ -277,6 +349,25 @@ function printTotal(a: number, b: number): void {
 
 This keeps the code compatible with ArkTS restrictions while still allowing local structure.
 
+### Closures with Arrow Functions
+
+Even though ArkTS does not support nested function declarations, local arrow functions can still capture values from the surrounding scope:
+
+```typescript
+function createFormatter(prefix: string): (value: string) => string {
+  let format: (value: string) => string = (value: string): string => {
+    return `${prefix}: ${value}`;
+  };
+
+  return format;
+}
+
+let errorFormatter: (value: string) => string = createFormatter('Error');
+console.info(errorFormatter('Disk is full'));
+```
+
+This is a closure: the returned arrow function continues to use `prefix` from the outer function after the outer function has finished. Use this pattern when it makes an API simpler, but keep the captured state easy to understand.
+
 ## Rest Parameters
 
 Use a rest parameter when a function accepts a variable number of arguments of the same type:
@@ -301,9 +392,11 @@ Rest parameters are a good fit when:
 - the function conceptually processes a list
 - callers benefit from direct argument syntax
 
+Rest parameters are the ArkTS-friendly way to model variable-length argument lists. Prefer them over JavaScript-style `arguments` patterns.
+
 ## Overload-Style API Design
 
-TypeScript supports overloads, but in ArkTS documentation it is usually clearer to prefer explicit parameter types, unions, or a small number of separate functions unless overloads provide clear value.
+TypeScript supports overloads, but in ArkTS documentation it is usually clearer to prefer explicit parameter types, unions, optional parameters, default parameters, or a small number of separate functions unless overloads provide clear value.
 
 A simple union-based API is often enough:
 
@@ -317,6 +410,8 @@ function normalize(value: string | number): string {
 ```
 
 Use this style only when the accepted cases are small and well defined. If behavior differs substantially between cases, separate functions may be easier to understand.
+
+This keeps function APIs explicit without leaning on more complex TypeScript-only patterns.
 
 ## Local Helper Logic
 
@@ -348,6 +443,8 @@ function factorial(value: number): number {
 ```
 
 Recursive functions should use explicit return types in ArkTS examples. That keeps the intent readable and avoids inference issues.
+
+This guidance matters even more when functions call each other. ArkTS restricts some return-type inference cases, so public APIs and mutually dependent functions should state return types explicitly.
 
 Another example is traversing nested data:
 
@@ -381,6 +478,8 @@ Often the type argument can be inferred:
 ```typescript
 let nameResult: string | undefined = firstElement(['Ada', 'Grace']);
 ```
+
+Type inference for generic function calls is strongest when the type information comes from the arguments. If the type can only be inferred from the return value, specify the type argument explicitly.
 
 Generic functions are especially useful when:
 
@@ -444,11 +543,14 @@ ArkTS intentionally removes or narrows several TypeScript and JavaScript functio
 - nested function declarations are not supported
 - function expressions are not supported; use arrow functions instead
 - call signatures in object types are not supported
-- constructor signatures used as function-like types are not supported
 - destructuring parameters are not supported
 - `any` and `unknown` are not supported
 - declaring properties on functions is not supported
 - `Function.call`, `Function.apply`, and `Function.bind` are not supported
+- `this` is not supported in stand-alone functions or static methods
+- return type inference is limited in some recursive and cross-calling cases, so explicit return types are preferred
+
+This chapter does not teach JavaScript-specific patterns such as function hoisting, the `arguments` object, dynamic function properties, or dynamic rebinding of `this`, because those patterns do not match idiomatic ArkTS.
 
 Instead of a nested function declaration:
 
@@ -480,6 +582,22 @@ function drawPoint(point: Point): void {
 }
 ```
 
+Instead of writing a callable object type with a call signature, use a class with a regular method:
+
+```typescript
+class TextFormatter {
+  prefix: string;
+
+  constructor(prefix: string) {
+    this.prefix = prefix;
+  }
+
+  format(value: string): string {
+    return `${this.prefix}: ${value}`;
+  }
+}
+```
+
 Instead of dynamic function invocation helpers, call the function directly with well-typed arguments:
 
 ```typescript
@@ -490,4 +608,4 @@ function greetUser(name: string): void {
 greetUser('ArkTS');
 ```
 
-Functions also appear as class methods. For instance-specific behavior and `this`, see `methods.md`.
+Functions also appear as class methods. For instance-specific behavior and the supported use of `this`, see `methods.md`.
