@@ -62,21 +62,19 @@ function main() {
   }
 
   const inputPath = resolveFile(args.input, '--input');
+  const inputDir = args.inputDir ? resolveDirectory(args.inputDir, '--input-dir') : null;
   const outDir = path.resolve(args.outDir || path.join(process.cwd(), 'arkts-out'));
   const cacheDir = path.resolve(args.cacheDir || path.join(outDir, '.cache'));
   const bundleName = args.bundleName || 'com.example.arktscli';
   const moduleName = args.moduleName || 'entry';
   const packageManagerType = args.packageManagerType || 'npm';
 
-  if (!isPureNonUiArkTs(inputPath)) {
-    fail('Unsupported input: UI ArkTS syntax was detected. This tool only supports pure non-UI .ets files.', EXIT_UNSUPPORTED_INPUT);
-  }
-
   ensureDir(outDir);
   ensureDir(cacheDir);
 
   const workspace = createWorkspace({
     inputPath,
+    inputDir,
     outDir,
     cacheDir,
     bundleName,
@@ -95,9 +93,9 @@ function main() {
     process.exit(EXIT_DIAGNOSTIC_ERROR);
   }
 
-  const emitted = emitTransformedSources(workspace.workspaceInput, path.join(outDir, 'build'));
-  const abcOutputPath = path.join(outDir, 'abc', `${path.basename(inputPath, '.ets')}.abc`);
-  compileJsToAbc(emitted.jsPath, abcOutputPath);
+  const emitted = emitTransformedSources(workspace, path.join(outDir, 'build'));
+  const abcOutputPath = buildOutputFilePath(path.join(outDir, 'abc'), workspace.entryRelativePath, '.abc');
+  compileJsToAbc(emitted.entry.jsPath, abcOutputPath);
 
   let runResult = null;
   if (args.run) {
@@ -105,8 +103,8 @@ function main() {
   }
 
   process.stdout.write('Syntax Check: OK\n');
-  process.stdout.write(`Transformed TS: ${emitted.tsPath}\n`);
-  process.stdout.write(`Emitted JS: ${emitted.jsPath}\n`);
+  process.stdout.write(`Transformed TS: ${emitted.entry.tsPath}\n`);
+  process.stdout.write(`Emitted JS: ${emitted.entry.jsPath}\n`);
   process.stdout.write(`ABC: ${abcOutputPath}\n`);
   if (runResult) {
     process.stdout.write('Run Result:\n');
@@ -160,6 +158,7 @@ function printHelp() {
     '  node ./bin/arkts-cli.js --input /abs/path/file.ets [options]',
     '',
     'Options:',
+    '  --input-dir PATH            Source root for multi-file local imports',
     '  --out-dir PATH              Output root directory',
     '  --cache-dir PATH            Temporary work directory',
     '  --bundle-name NAME          Bundle name used in generated module.json',
@@ -179,6 +178,14 @@ function resolveFile(filePath, optionName) {
   return resolved;
 }
 
+function resolveDirectory(dirPath, optionName) {
+  const resolved = path.resolve(dirPath);
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
+    fail(`Invalid value for ${optionName}: ${resolved}`, EXIT_DIAGNOSTIC_ERROR);
+  }
+  return resolved;
+}
+
 function ensureDir(directory) {
   fs.mkdirSync(directory, { recursive: true });
 }
@@ -186,19 +193,31 @@ function ensureDir(directory) {
 function createWorkspace(options) {
   const projectDir = path.join(options.cacheDir, 'workspace', options.moduleName);
   const sourceDir = path.join(projectDir, 'src', 'main', 'ets');
-  const workspaceInput = path.join(sourceDir, path.basename(options.inputPath));
   const moduleJsonPath = path.join(projectDir, 'module.json');
+  const sourceRoot = options.inputDir || path.dirname(options.inputPath);
+  const entryRelativePath = path.relative(sourceRoot, options.inputPath);
+  if (entryRelativePath.startsWith('..') || path.isAbsolute(entryRelativePath)) {
+    fail(`The value for --input must be inside the selected source root: ${sourceRoot}`, EXIT_DIAGNOSTIC_ERROR);
+  }
+
   ensureDir(sourceDir);
-  const inputContent = fs.readFileSync(options.inputPath, 'utf8');
-  const consoleDecl = [
-    'declare class Console {',
-    '  log(...args: Object[]): void;',
-    '}',
-    'declare const console: Console;',
-    '',
-    inputContent
-  ].join('\n');
-  fs.writeFileSync(workspaceInput, consoleDecl);
+  const sourceFiles = collectSourceFiles({
+    inputPath: options.inputPath,
+    sourceRoot,
+    useDirectoryMode: Boolean(options.inputDir)
+  });
+  validatePureNonUiSources(sourceFiles);
+
+  for (const filePath of sourceFiles) {
+    const relativePath = path.relative(sourceRoot, filePath);
+    const workspacePath = path.join(sourceDir, relativePath);
+    ensureDir(path.dirname(workspacePath));
+    const sourceText = fs.readFileSync(filePath, 'utf8');
+    const outputText = filePath === options.inputPath ? withConsoleDeclaration(sourceText) : sourceText;
+    fs.writeFileSync(workspacePath, outputText);
+  }
+
+  const workspaceInput = path.join(sourceDir, entryRelativePath);
   fs.writeFileSync(moduleJsonPath, JSON.stringify({
     app: {
       bundleName: options.bundleName,
@@ -212,10 +231,72 @@ function createWorkspace(options) {
   return {
     projectDir,
     workspaceInput,
+    entryRelativePath,
     moduleJsonPath,
     buildDir: path.join(options.outDir, 'workspace-build'),
-    checkerCacheDir: path.join(options.cacheDir, 'checker')
+    checkerCacheDir: path.join(options.cacheDir, 'checker'),
+    sourceDir,
+    workspaceSourceFiles: sourceFiles.map((filePath) => {
+      const relativePath = path.relative(sourceRoot, filePath);
+      return {
+        sourcePath: filePath,
+        relativePath,
+        workspacePath: path.join(sourceDir, relativePath)
+      };
+    })
   };
+}
+
+function collectSourceFiles(options) {
+  if (!options.useDirectoryMode) {
+    return [options.inputPath];
+  }
+
+  const sourceFiles = [];
+  walkDirectory(options.sourceRoot, (filePath) => {
+    if (filePath.endsWith('.ets')) {
+      sourceFiles.push(filePath);
+    }
+  });
+  if (sourceFiles.length === 0) {
+    fail(`No .ets files were found under --input-dir: ${options.sourceRoot}`, EXIT_DIAGNOSTIC_ERROR);
+  }
+  return sourceFiles.sort();
+}
+
+function walkDirectory(directory, onFile) {
+  const entries = fs.readdirSync(directory, { withFileTypes: true });
+  for (const entry of entries) {
+    const fullPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      walkDirectory(fullPath, onFile);
+      continue;
+    }
+    if (entry.isFile()) {
+      onFile(fullPath);
+    }
+  }
+}
+
+function validatePureNonUiSources(filePaths) {
+  const unsupportedFile = filePaths.find((filePath) => !isPureNonUiArkTs(filePath));
+  if (unsupportedFile) {
+    fail([
+      'Unsupported input: UI ArkTS syntax was detected. This tool only supports pure non-UI .ets files.',
+      `Detected in: ${unsupportedFile}`
+    ].join('\n'), EXIT_UNSUPPORTED_INPUT);
+  }
+}
+
+function withConsoleDeclaration(inputContent) {
+  return [
+    'declare class Console {',
+    '  log(...args: Object[]): void;',
+    '}',
+    'declare const console: Console;',
+    '',
+    inputContent
+  ].join('\n');
 }
 
 function createLogger(diagnostics) {
@@ -277,10 +358,9 @@ function runChecker(workspace, options) {
   });
 }
 
-function emitTransformedSources(inputPath, outputDir) {
+function emitTransformedSources(workspace, outputDir) {
   ensureDir(outputDir);
-  const sourceText = fs.readFileSync(inputPath, 'utf8');
-  const sourceFile = ts.createSourceFile(inputPath, sourceText, ts.ScriptTarget.ES2021, true, ts.ScriptKind.TS);
+  const moduleOutputDir = path.join(outputDir, 'modules');
   const oldCompileTool = process.env.compileTool;
   const oldCompiler = process.env.compiler;
   const oldCompileMode = process.env.compileMode;
@@ -289,37 +369,133 @@ function emitTransformedSources(inputPath, outputDir) {
   process.env.compileMode = 'moduleJson';
 
   try {
-    const transformResult = ts.transform(sourceFile, [
-      processUISyntax(null, false, undefined, inputPath, { getHashByFilePath: () => '' }, {})
-    ]);
     const printer = ts.createPrinter({ newLine: ts.NewLineKind.LineFeed });
-    const baseName = path.basename(inputPath, '.ets');
-    const tsPath = path.join(outputDir, `${baseName}.ts`);
-    const transformedTs = printer.printFile(transformResult.transformed[0]);
-    fs.writeFileSync(tsPath, transformedTs);
-    const transpiled = ts.transpileModule(transformedTs, {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2021
-      },
-      fileName: tsPath
-    });
-    const jsPath = path.join(outputDir, `${baseName}.js`);
-    const consoleShim = [
-      'if (typeof globalThis.console === "undefined") {',
-      '  globalThis.console = {',
-      '    log: (...args) => print(...args)',
-      '  };',
-      '}',
-      ''
-    ].join('\n');
-    fs.writeFileSync(jsPath, `${consoleShim}${transpiled.outputText}`);
-    return { tsPath, jsPath };
+    const emittedFiles = {};
+
+    for (const sourceFileInfo of workspace.workspaceSourceFiles) {
+      const sourceText = fs.readFileSync(sourceFileInfo.workspacePath, 'utf8');
+      const sourceFile = ts.createSourceFile(
+        sourceFileInfo.workspacePath,
+        sourceText,
+        ts.ScriptTarget.ES2021,
+        true,
+        ts.ScriptKind.TS
+      );
+      const transformResult = ts.transform(sourceFile, [
+        processUISyntax(null, false, undefined, sourceFileInfo.workspacePath, { getHashByFilePath: () => '' }, {})
+      ]);
+      const transformedTs = printer.printFile(transformResult.transformed[0]);
+      transformResult.dispose();
+
+      const tsPath = buildOutputFilePath(outputDir, sourceFileInfo.relativePath, '.ts');
+      ensureDir(path.dirname(tsPath));
+      fs.writeFileSync(tsPath, transformedTs);
+
+      const transpiled = ts.transpileModule(transformedTs, {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2021
+        },
+        fileName: tsPath
+      });
+      const moduleJsPath = buildOutputFilePath(moduleOutputDir, sourceFileInfo.relativePath, '.js');
+      ensureDir(path.dirname(moduleJsPath));
+      fs.writeFileSync(moduleJsPath, transpiled.outputText);
+      emittedFiles[sourceFileInfo.relativePath] = {
+        tsPath,
+        moduleJsPath,
+        moduleId: toModuleId(sourceFileInfo.relativePath),
+        moduleText: rewriteRelativeRequires(transpiled.outputText, sourceFileInfo.relativePath)
+      };
+    }
+
+    const entryJsPath = buildOutputFilePath(outputDir, workspace.entryRelativePath, '.js');
+    ensureDir(path.dirname(entryJsPath));
+    fs.writeFileSync(entryJsPath, createBundleSource(emittedFiles, workspace.entryRelativePath));
+
+    return {
+      files: emittedFiles,
+      entry: {
+        tsPath: emittedFiles[workspace.entryRelativePath].tsPath,
+        jsPath: entryJsPath
+      }
+    };
   } finally {
     process.env.compileTool = oldCompileTool;
     process.env.compiler = oldCompiler;
     process.env.compileMode = oldCompileMode;
   }
+}
+
+function buildOutputFilePath(rootDir, relativePath, extension) {
+  const parsed = path.parse(relativePath);
+  return path.join(rootDir, parsed.dir, `${parsed.name}${extension}`);
+}
+
+function toModuleId(relativePath) {
+  const normalizedPath = relativePath.split(path.sep).join(path.posix.sep);
+  return normalizedPath.replace(/\.(ets|ts|js)$/i, '');
+}
+
+function rewriteRelativeRequires(sourceText, relativePath) {
+  const currentModuleId = toModuleId(relativePath);
+  const currentDir = path.posix.dirname(currentModuleId);
+  return sourceText.replace(/require\((['"])([^'"]+)\1\)/g, (match, quote, request) => {
+    if (!request.startsWith('.')) {
+      return match;
+    }
+    const normalizedRequest = toModuleId(
+      path.posix.normalize(path.posix.join(currentDir === '.' ? '' : currentDir, request))
+    );
+    return `require(${quote}${normalizedRequest}${quote})`;
+  });
+}
+
+function createBundleSource(emittedFiles, entryRelativePath) {
+  const moduleEntries = Object.values(emittedFiles)
+    .sort((left, right) => left.moduleId.localeCompare(right.moduleId))
+    .map((file) => [
+      `    ${JSON.stringify(file.moduleId)}: function(module, exports, require) {`,
+      indentBlock(file.moduleText.trimEnd(), '      '),
+      '    }'
+    ].join('\n'))
+    .join(',\n');
+
+  return [
+    'if (typeof globalThis.console === "undefined") {',
+    '  globalThis.console = {',
+    '    log: (...args) => print(...args)',
+    '  };',
+    '}',
+    '(function() {',
+    '  const __modules = {',
+    moduleEntries,
+    '  };',
+    '  const __cache = Object.create(null);',
+    '  function __require(moduleId) {',
+    '    const factory = __modules[moduleId];',
+    '    if (!factory) {',
+    '      throw new Error("Cannot find module \'" + moduleId + "\'");',
+    '    }',
+    '    if (__cache[moduleId]) {',
+    '      return __cache[moduleId].exports;',
+    '    }',
+    '    const module = { exports: {} };',
+    '    __cache[moduleId] = module;',
+    '    factory(module, module.exports, __require);',
+    '    return module.exports;',
+    '  }',
+    `  __require(${JSON.stringify(toModuleId(entryRelativePath))});`,
+    '})();',
+    ''
+  ].join('\n');
+}
+
+function indentBlock(text, indent) {
+  return text
+    .split('\n')
+    .map((line) => `${indent}${line}`)
+    .join('\n');
 }
 
 function compileJsToAbc(jsPath, abcOutputPath) {
