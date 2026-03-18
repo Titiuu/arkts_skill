@@ -194,6 +194,7 @@ function createWorkspace(options) {
   const projectDir = path.join(options.cacheDir, 'workspace', options.moduleName);
   const sourceDir = path.join(projectDir, 'src', 'main', 'ets');
   const moduleJsonPath = path.join(projectDir, 'module.json');
+  const compilerTypes = createCompilerTypes(projectDir);
   const sourceRoot = options.inputDir || path.dirname(options.inputPath);
   const entryRelativePath = path.relative(sourceRoot, options.inputPath);
   if (entryRelativePath.startsWith('..') || path.isAbsolute(entryRelativePath)) {
@@ -213,8 +214,7 @@ function createWorkspace(options) {
     const workspacePath = path.join(sourceDir, relativePath);
     ensureDir(path.dirname(workspacePath));
     const sourceText = fs.readFileSync(filePath, 'utf8');
-    const outputText = filePath === options.inputPath ? withConsoleDeclaration(sourceText) : sourceText;
-    fs.writeFileSync(workspacePath, outputText);
+    fs.writeFileSync(workspacePath, sourceText);
   }
 
   const workspaceInput = path.join(sourceDir, entryRelativePath);
@@ -233,6 +233,7 @@ function createWorkspace(options) {
     workspaceInput,
     entryRelativePath,
     moduleJsonPath,
+    compilerTypes,
     buildDir: path.join(options.outDir, 'workspace-build'),
     checkerCacheDir: path.join(options.cacheDir, 'checker'),
     sourceDir,
@@ -288,15 +289,19 @@ function validatePureNonUiSources(filePaths) {
   }
 }
 
-function withConsoleDeclaration(inputContent) {
-  return [
+function createCompilerTypes(projectDir) {
+  const packageName = 'arkts-console';
+  const packageDir = path.join(projectDir, 'node_modules', '@types', packageName);
+  ensureDir(packageDir);
+  fs.writeFileSync(path.join(packageDir, 'index.d.ts'), [
     'declare class Console {',
     '  log(...args: Object[]): void;',
+    '  info(...args: Object[]): void;',
     '}',
     'declare const console: Console;',
-    '',
-    inputContent
-  ].join('\n');
+    ''
+  ].join('\n'));
+  return [packageName];
 }
 
 function createLogger(diagnostics) {
@@ -343,8 +348,9 @@ function runChecker(workspace, options) {
     cachePath: workspace.checkerCacheDir,
     aceModuleBuild: workspace.buildDir,
     aceModuleJsonPath: workspace.moduleJsonPath,
+    modulePath: workspace.projectDir,
     packageManagerType: options.packageManagerType,
-    compilerTypes: [],
+    compilerTypes: workspace.compilerTypes,
     compileMode: 'moduleJson',
     moduleRootPath: workspace.projectDir,
     strictCheckerOnly: false,
@@ -464,7 +470,8 @@ function createBundleSource(emittedFiles, entryRelativePath) {
   return [
     'if (typeof globalThis.console === "undefined") {',
     '  globalThis.console = {',
-    '    log: (...args) => print(...args)',
+    '    log: (...args) => print(...args),',
+    '    info: (...args) => print(...args)',
     '  };',
     '}',
     '(function() {',
