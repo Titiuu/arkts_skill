@@ -22,12 +22,8 @@
 
 当前官方 ArkTS 文档在基础语法覆盖上仍有缺失，因此本仓库对 `ArkTS-Language-Guide/02-Basic-Syntax` 进行了补全。补全过程主要参考了：
 
-- `reference/content/files/en-us/web/javascript/guide`
-- `reference/Typescript-language-guide`
-
-整体组织方式和覆盖目标对标：
-
-- `reference/SwiftLanguageGuide`
+- `javascript/guide`
+- `Typescript-language-guide`
 
 这一阶段的目标，是先把语言指南本身建设成一份足够完整、可作为后续检索和引用依据的语法资料。
 

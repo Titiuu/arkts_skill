@@ -22,12 +22,8 @@ The end goal is to support ArkTS code authoring, code review, testing, and execu
 
 The current official ArkTS documentation is missing part of the basic syntax coverage. To close that gap, this repository extends `ArkTS-Language-Guide/02-Basic-Syntax` using reference material from:
 
-- `reference/content/files/en-us/web/javascript/guide`
-- `reference/Typescript-language-guide`
-
-The target level of organization and completeness is aligned against:
-
-- `reference/SwiftLanguageGuide`
+- `javascript/guide`
+- `Typescript-language-guide`
 
 This phase is about making the language guide itself sufficiently complete to serve as a reliable source for syntax understanding and downstream retrieval.
 
