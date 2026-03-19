@@ -1,0 +1,10 @@
+{
+  "name": "arkts-skill-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Documentation snippet validation framework for ArkTS language guide examples.",
+  "scripts": {
+    "snippets:test": "python3 ./tools/snippets_cli.py test --scope 02-Basic-Syntax",
+    "snippets:repair-bundle": "python3 ./tools/snippets_cli.py repair-bundle --scope 02-Basic-Syntax"
+  }
+}
