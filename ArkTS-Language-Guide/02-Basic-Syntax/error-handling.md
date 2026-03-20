@@ -141,6 +141,13 @@ Use specific error classes when callers should react differently to different ki
 They are also useful in `catch` blocks:
 
 ```typescript
+function requireName(name: string | null): string {
+  if (name === null || name.trim().length === 0) {
+    throw new ValidationError('Name is required');
+  }
+  return name;
+}
+
 try {
   requireName(null);
 } catch (error) {
@@ -170,7 +177,7 @@ This keeps invalid data from silently spreading through the program.
 Constructor validation often follows the same pattern:
 
 ```typescript
-class Percentage {
+class CheckedPercentage {
   value: number;
 
   constructor(value: number) {

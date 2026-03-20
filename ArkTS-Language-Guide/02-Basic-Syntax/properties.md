@@ -11,7 +11,7 @@ Properties are more than syntax. They are where a type communicates its stable s
 A stored property keeps a value as part of an instance:
 
 ```typescript
-class Rectangle {
+class LayoutBox {
   width: number = 0;
   height: number = 0;
 }
@@ -20,8 +20,8 @@ class Rectangle {
 Each new instance gets its own `width` and `height` values:
 
 ```typescript
-let first: Rectangle = new Rectangle();
-let second: Rectangle = new Rectangle();
+let first: LayoutBox = new LayoutBox();
+let second: LayoutBox = new LayoutBox();
 
 first.width = 10;
 console.info(second.width); // 0
@@ -34,7 +34,7 @@ This is what makes object instances useful: each one carries its own state.
 Use dot syntax to access a property:
 
 ```typescript
-let box: Rectangle = new Rectangle();
+let box: LayoutBox = new LayoutBox();
 box.width = 10;
 box.height = 5;
 
@@ -65,7 +65,7 @@ If state changes need validation or side effects, move the update behind a metho
 Not every useful property needs its own stored value. A computed property derives its value from other fields through a getter:
 
 ```typescript
-class Rectangle {
+class LayoutBox {
   width: number = 0;
   height: number = 0;
 
@@ -74,10 +74,10 @@ class Rectangle {
   }
 }
 
-let rectangle: Rectangle = new Rectangle();
+let rectangle: LayoutBox = new LayoutBox();
 rectangle.width = 10;
 rectangle.height = 5;
-console.info(rectangle.area); // 50
+console.info(rectangle.area);
 ```
 
 `area` behaves like a property at the call site, but its value is computed from `width` and `height` every time it is read.
@@ -313,10 +313,10 @@ Use `static` when a property belongs to the class itself rather than to each ins
 
 ```typescript
 class AppInfo {
-  static name: string = 'ArkTS Guide';
+  static appName: string = 'ArkTS Guide';
 }
 
-console.info(AppInfo.name);
+console.info(AppInfo.appName);
 ```
 
 Static properties are often used for:

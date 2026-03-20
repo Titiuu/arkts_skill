@@ -206,7 +206,7 @@ Visibility helps separate a class's public API from its internal implementation 
 Public members form the part of the class that other code is allowed to depend on. Private members support the implementation but should not be manipulated from the outside.
 
 ```typescript
-class Counter {
+class StepCounter {
   private count: number = 0;
 
   public increment(): void {
@@ -226,7 +226,7 @@ This keeps internal state changes under control.
 Classes usually combine stored data with behavior:
 
 ```typescript
-class Rectangle {
+class AreaBox {
   width: number;
   height: number;
 
@@ -240,7 +240,7 @@ class Rectangle {
   }
 }
 
-let rect: Rectangle = new Rectangle(4, 6);
+let rect: AreaBox = new AreaBox(4, 6);
 console.info(rect.area()); // 24
 ```
 
@@ -289,11 +289,11 @@ Call static members on the class, not on an instance.
 An abstract class defines a common base that is meant to be specialized by subclasses:
 
 ```typescript
-abstract class Shape {
+abstract class BaseShape {
   abstract area(): number;
 }
 
-class Rectangle extends Shape {
+class AreaRectShape extends BaseShape {
   width: number;
   height: number;
 

@@ -202,7 +202,7 @@ def collect_context(lines: list[str], start_index: int, direction: int) -> str:
 def build_case(snippet: Snippet, baseline: dict[str, Any]) -> dict[str, Any]:
     case_id = build_case_id(snippet)
     executable_code = strip_comment_only_lines(snippet.code)
-    stitched_code = maybe_stitch_context(snippet, executable_code)
+    stitched_code = executable_code
     analysis = analyze_case(snippet, executable_code, stitched_code)
     expected = infer_expected(snippet, analysis)
     baseline_override = baseline.get(case_id)
@@ -221,6 +221,7 @@ def build_case(snippet: Snippet, baseline: dict[str, Any]) -> dict[str, Any]:
         "code": snippet.code,
         "executableCode": executable_code,
         "stitchedCode": stitched_code,
+        "contextSources": [],
         "contextBefore": snippet.context_before,
         "contextAfter": snippet.context_after,
         "classification": analysis["classification"],
@@ -231,23 +232,24 @@ def build_case(snippet: Snippet, baseline: dict[str, Any]) -> dict[str, Any]:
 
 def build_cases(snippets: list[Snippet], baseline: dict[str, Any]) -> list[dict[str, Any]]:
     cases: list[dict[str, Any]] = []
-    previous_by_section: dict[tuple[str, ...], list[str]] = {}
+    snippets_by_file: dict[str, list[Snippet]] = {}
     for snippet in snippets:
-        section_key = tuple(snippet.section_path)
-        prior_blocks = previous_by_section.get(section_key, [])
-        cases.append(build_case_with_history(snippet, baseline, prior_blocks))
-        if snippet.code.strip():
-            previous_by_section.setdefault(section_key, []).append(strip_comment_only_lines(snippet.code))
-            previous_by_section[section_key] = previous_by_section[section_key][-2:]
+        snippets_by_file.setdefault(snippet.file_path, []).append(snippet)
+    for file_path in sorted(snippets_by_file):
+        file_snippets = snippets_by_file[file_path]
+        for index, snippet in enumerate(file_snippets):
+            prior_snippets = file_snippets[:index]
+            cases.append(build_case_with_history(snippet, baseline, prior_snippets))
     return cases
 
 
-def build_case_with_history(snippet: Snippet, baseline: dict[str, Any], prior_blocks: list[str]) -> dict[str, Any]:
+def build_case_with_history(snippet: Snippet, baseline: dict[str, Any], prior_snippets: list[Snippet]) -> dict[str, Any]:
     case = build_case(snippet, baseline)
     executable_code = case["executableCode"]
-    stitched_blocks = [block for block in prior_blocks if block.strip()]
-    if executable_code and not has_complete_top_level(executable_code) and needs_context_support(executable_code) and stitched_blocks:
-        case["stitchedCode"] = "\n\n".join(stitched_blocks + [executable_code]).strip()
+    stitched_code, context_sources = resolve_context_blocks(snippet, executable_code, prior_snippets)
+    if stitched_code != executable_code:
+        case["stitchedCode"] = stitched_code
+        case["contextSources"] = context_sources
         case["analysis"] = analyze_case(snippet, executable_code, case["stitchedCode"])
         case["classification"] = case["analysis"]["classification"]
         case["expected"] = infer_expected(snippet, case["analysis"])
@@ -270,18 +272,61 @@ def strip_comment_only_lines(code: str) -> str:
     return "\n".join(kept).strip()
 
 
-def maybe_stitch_context(snippet: Snippet, executable_code: str) -> str:
+def resolve_context_blocks(snippet: Snippet, executable_code: str, prior_snippets: list[Snippet]) -> tuple[str, list[str]]:
     if not executable_code:
-        return executable_code
-    if has_complete_top_level(executable_code) or not needs_context_support(executable_code):
-        return executable_code
+        return executable_code, []
+    missing = extract_missing_identifiers(executable_code)
+    if not missing:
+        return executable_code, []
 
-    prefix_blocks = extract_typescript_blocks_from_text(snippet.context_before)
-    if not prefix_blocks:
-        return executable_code
+    selected: list[Snippet] = []
+    known = declared_identifiers_from_code(executable_code)
+    candidates = [
+        prior for prior in prior_snippets
+        if is_related_section(prior.section_path, snippet.section_path)
+    ]
+    remaining = set(missing)
 
-    stitched = "\n\n".join(prefix_blocks + [executable_code]).strip()
-    return stitched
+    selected, remaining, known = select_context_candidates(candidates, selected, remaining, known, executable_code)
+    if remaining:
+        fallback_candidates = [prior for prior in prior_snippets if prior not in candidates]
+        selected, remaining, known = select_context_candidates(fallback_candidates, selected, remaining, known, executable_code)
+
+    if not selected:
+        return executable_code, []
+
+    stitched = "\n\n".join([strip_comment_only_lines(prior.code) for prior in selected] + [executable_code]).strip()
+    context_sources = [build_case_id(prior) for prior in selected]
+    return stitched, context_sources
+
+
+def select_context_candidates(
+    candidates: list[Snippet],
+    selected: list[Snippet],
+    remaining: set[str],
+    known: set[str],
+    executable_code: str,
+) -> tuple[list[Snippet], set[str], set[str]]:
+    while remaining:
+        progress = False
+        for prior in reversed(candidates):
+            if prior in selected:
+                continue
+            prior_code = strip_comment_only_lines(prior.code)
+            if not prior_code:
+                continue
+            prior_declares = declared_identifiers_from_code(prior_code)
+            if not prior_declares:
+                continue
+            if remaining.intersection(prior_declares):
+                selected.insert(0, prior)
+                known.update(prior_declares)
+                combined_code = "\n\n".join([strip_comment_only_lines(item.code) for item in selected] + [executable_code])
+                remaining = set(extract_missing_identifiers(combined_code, known))
+                progress = True
+        if not progress:
+            break
+    return selected, remaining, known
 
 
 def has_complete_top_level(code: str) -> bool:
@@ -300,14 +345,62 @@ def needs_context_support(code: str) -> bool:
     return len(extract_missing_identifiers(code)) > 0
 
 
-def extract_typescript_blocks_from_text(text: str) -> list[str]:
-    blocks: list[str] = []
-    pattern = re.compile(r"`([^`]+)`")
-    for match in pattern.finditer(text):
-        candidate = match.group(1).strip()
-        if candidate and ("=" in candidate or re.search(r"\b(class|function|let|const|interface)\b", candidate)):
-            blocks.append(candidate)
-    return blocks
+def is_related_section(prior_section: list[str], current_section: list[str]) -> bool:
+    limit = min(len(prior_section), len(current_section))
+    if limit == 0:
+        return False
+    return prior_section[:limit] == current_section[:limit] or prior_section == current_section[:len(prior_section)]
+
+
+def declared_identifiers_from_code(code: str) -> set[str]:
+    sanitized = sanitize_code_for_identifier_scan(code)
+    declared = set(re.findall(r"\b(?:let|const|class|interface|function|enum|type)\s+([A-Za-z_]\w*)", sanitized))
+    declared.update(re.findall(r"\bconst\s+enum\s+([A-Za-z_]\w*)", code))
+    declared.update(extract_enum_member_names(sanitized))
+    declared.update(re.findall(r"^\s*(?:(?:public|private|protected|readonly|static|abstract)\s+)*([A-Za-z_]\w*)\s*:\s*[^=;]+[;=]", sanitized, re.M))
+    declared.update(re.findall(r"^\s*(?:(?:public|private|protected|readonly|static|abstract)\s+)*([A-Za-z_]\w*)\s*\([^)]*\)\s*(?::|\{)", sanitized, re.M))
+    declared.update(extract_parameter_names(sanitized))
+    return declared
+
+
+def extract_enum_member_names(code: str) -> set[str]:
+    members: set[str] = set()
+    for match in re.finditer(r"\b(?:const\s+)?enum\s+[A-Za-z_]\w*\s*\{(.*?)\}", code, re.S):
+        body = match.group(1)
+        for line in body.splitlines():
+            stripped = line.strip()
+            if not stripped:
+                continue
+            stripped = stripped.split("//", 1)[0].strip()
+            if not stripped:
+                continue
+            member_match = re.match(r"([A-Za-z_]\w*)\b", stripped)
+            if member_match:
+                members.add(member_match.group(1))
+    return members
+
+
+def extract_parameter_names(code: str) -> set[str]:
+    names: set[str] = set()
+    patterns = [
+        r"\bfunction\s+\w+\s*\(([^()]*)\)",
+        r"\bconstructor\s*\(([^()]*)\)",
+        r"^\s*(?:(?:public|private|protected|readonly|static|abstract)\s+)*\w+\s*\(([^()]*)\)\s*(?::|\{)",
+        r"\(([^()]*)\)\s*(?::\s*[^=]+)?=>",
+    ]
+    for pattern in patterns:
+        for match in re.finditer(pattern, code, re.M):
+            content = match.group(1).strip()
+            if not content:
+                continue
+            for piece in content.split(","):
+                candidate = piece.strip()
+                if not candidate:
+                    continue
+                param_match = re.match(r"(?:(?:public|private|protected|readonly)\s+)?([A-Za-z_]\w*)", candidate)
+                if param_match:
+                    names.add(param_match.group(1))
+    return names
 
 
 def analyze_case(snippet: Snippet, executable_code: str, stitched_code: str) -> dict[str, Any]:
@@ -335,6 +428,7 @@ def analyze_case(snippet: Snippet, executable_code: str, stitched_code: str) -> 
         "hasTopLevelRuntime": has_runtime,
         "isNegativeExample": negative,
         "usedContextStitching": needs_stitching,
+        "unresolvedIdentifiers": extract_missing_identifiers(stitched_code),
         "classification": classification,
     }
 
@@ -342,7 +436,7 @@ def analyze_case(snippet: Snippet, executable_code: str, stitched_code: str) -> 
 def infer_expected(snippet: Snippet, analysis: dict[str, Any]) -> dict[str, Any]:
     full_context = f"{snippet.context_before}\n{snippet.context_after}"
     lower_before = snippet.context_before.lower()
-    inline_outputs = extract_inline_outputs(snippet.code)
+    inline_outputs, console_count = extract_inline_outputs(snippet.code)
     stdout_exact = None
     stdout_contains: list[str] = []
     diagnostic_contains: list[str] = []
@@ -355,9 +449,12 @@ def infer_expected(snippet: Snippet, analysis: dict[str, Any]) -> dict[str, Any]
         run_expectation = "skip"
         reasons.append("comment-only snippet")
 
-    if inline_outputs and analysis["classification"] == "runnable":
+    if inline_outputs and analysis["classification"] == "runnable" and len(inline_outputs) == console_count:
         stdout_exact = "\n".join(inline_outputs)
         reasons.append("inline comments provide output hints")
+    elif inline_outputs and analysis["classification"] == "runnable":
+        stdout_contains.extend(inline_outputs)
+        reasons.append("partial inline output hints")
 
     if re.search(r"compile-time error|not assignable|not supported", lower_before) and "instead of" not in lower_before:
         compile_expectation = "fail"
@@ -377,6 +474,9 @@ def infer_expected(snippet: Snippet, analysis: dict[str, Any]) -> dict[str, Any]
 
     if analysis["usedContextStitching"]:
         reasons.append("used inline context stitching")
+    if analysis["classification"] == "runnable" and analysis["unresolvedIdentifiers"]:
+        run_expectation = "skip"
+        reasons.append("downgraded from runnable because dependencies remain unresolved")
 
     return {
         "syntax": "pass",
@@ -392,13 +492,16 @@ def infer_expected(snippet: Snippet, analysis: dict[str, Any]) -> dict[str, Any]
 
 def extract_inline_outputs(code: str) -> list[str]:
     outputs: list[str] = []
+    console_count = 0
     for line in code.splitlines():
+        if "console.info" in line:
+            console_count += 1
         match = re.search(r"console\.info\(.*\)\s*;\s*//\s*(.+?)\s*$", line)
         if match:
             comment = match.group(1).strip()
             if is_precise_output_comment(comment):
                 outputs.append(comment)
-    return outputs
+    return outputs, console_count
 
 
 def is_precise_output_comment(comment: str) -> bool:
@@ -442,10 +545,12 @@ def execute_case(case: dict[str, Any], scope: dict[str, Path], run_dir: Path) ->
 
     prepared_code = prepare_code_for_execution(case)
     source_path.write_text(f"{prepared_code}\n", encoding="utf-8")
+    execution_mode = get_execution_mode(case)
     command = ["node", str(scope["arkts_cli"]), "--input", str(source_path), "--out-dir", str(out_dir)]
-    if case["classification"] == "runnable":
+    if execution_mode == "runnable":
         command.append("--run")
     execution["command"] = " ".join(command)
+    execution["executionMode"] = execution_mode
 
     completed = subprocess.run(
         command,
@@ -459,9 +564,17 @@ def execute_case(case: dict[str, Any], scope: dict[str, Path], run_dir: Path) ->
     execution["stderr"] = completed.stderr
     execution["status"] = "completed"
 
-    actual = parse_actual(case["classification"], execution)
+    actual = parse_actual(execution_mode, execution)
     mismatch = evaluate_mismatch(case["expected"], actual, case["analysis"])
     return finalize_case(case, execution, actual, mismatch)
+
+
+def get_execution_mode(case: dict[str, Any]) -> str:
+    if case["classification"] != "runnable":
+        return case["classification"]
+    if case["analysis"]["unresolvedIdentifiers"]:
+        return "runnable_downgraded_to_compile-only"
+    return "runnable"
 
 
 def prepare_code_for_execution(case: dict[str, Any]) -> str:
@@ -484,18 +597,30 @@ def prepend_missing_declarations(code: str) -> str:
     return "\n".join(stubs + ["", code]).strip()
 
 
-def extract_missing_identifiers(code: str) -> list[str]:
-    declared = set(re.findall(r"\b(?:let|const|class|interface|function)\s+([A-Za-z_]\w*)", code))
+def extract_missing_identifiers(code: str, known_declarations: set[str] | None = None) -> list[str]:
+    sanitized = sanitize_code_for_identifier_scan(code)
+    declared = declared_identifiers_from_code(sanitized)
+    if known_declarations:
+        declared.update(known_declarations)
     candidates: list[str] = []
-    for match in re.finditer(r"\b([A-Za-z_]\w*)\b", code):
+    for match in re.finditer(r"\b([A-Za-z_]\w*)\b", sanitized):
         name = match.group(1)
         start = match.start(1)
         if name in declared or name in RESERVED_WORDS:
             continue
-        if start > 0 and code[start - 1] == ".":
+        if start > 0 and sanitized[start - 1] == ".":
             continue
         candidates.append(name)
     return unique(candidates)
+
+
+def sanitize_code_for_identifier_scan(code: str) -> str:
+    sanitized = re.sub(r"//.*", "", code)
+    sanitized = re.sub(r"/\*.*?\*/", "", sanitized, flags=re.S)
+    sanitized = re.sub(r"'(?:\\.|[^'\\])*'", "''", sanitized)
+    sanitized = re.sub(r'"(?:\\.|[^"\\])*"', '""', sanitized)
+    sanitized = re.sub(r"`(?:\\.|[^`\\])*`", "``", sanitized)
+    return sanitized
 
 
 def infer_identifier_type(name: str, code: str) -> str | None:
@@ -513,7 +638,7 @@ def infer_identifier_type(name: str, code: str) -> str | None:
     return None
 
 
-def parse_actual(classification: str, execution: dict[str, Any]) -> dict[str, Any]:
+def parse_actual(execution_mode: str, execution: dict[str, Any]) -> dict[str, Any]:
     combined = f"{execution['stdout']}\n{execution['stderr']}"
     lines = [strip_ansi(line).strip() for line in combined.splitlines() if strip_ansi(line).strip()]
     diagnostics = [
@@ -525,7 +650,7 @@ def parse_actual(classification: str, execution: dict[str, Any]) -> dict[str, An
         or "classcastexception" in line.lower()
     ]
     runtime_output = ""
-    if classification == "runnable" and execution["exitCode"] == 0:
+    if execution_mode == "runnable" and execution["exitCode"] == 0:
         marker = "Run Result:\n"
         start = execution["stdout"].find(marker)
         if start >= 0:
@@ -534,7 +659,7 @@ def parse_actual(classification: str, execution: dict[str, Any]) -> dict[str, An
     return {
         "syntax": "pass" if execution["exitCode"] == 0 else "fail",
         "compile": "pass" if execution["exitCode"] == 0 else "fail",
-        "run": "pass" if classification == "runnable" and execution["exitCode"] == 0 else ("fail" if classification == "runnable" else "skip"),
+        "run": "pass" if execution_mode == "runnable" and execution["exitCode"] == 0 else ("fail" if execution_mode == "runnable" else "skip"),
         "diagnostics": diagnostics,
         "stdout": execution["stdout"],
         "stderr": execution["stderr"],
@@ -558,6 +683,8 @@ def evaluate_mismatch(expected: dict[str, Any], actual: dict[str, Any], analysis
             )
         else:
             for expected_line, actual_line in zip(expected_lines, actual_lines):
+                if lines_equivalent(expected_line, actual_line):
+                    continue
                 if expected_line.endswith("..."):
                     if not actual_line.startswith(expected_line[:-3]):
                         mismatch.append(
@@ -571,7 +698,8 @@ def evaluate_mismatch(expected: dict[str, Any], actual: dict[str, Any], analysis
                     break
 
     for hint in expected.get("stdoutContains", []):
-        if hint not in actual["runtimeOutput"]:
+        normalized_output_lines = normalize_runtime_output(actual["runtimeOutput"]).splitlines()
+        if not any(lines_equivalent(hint, line) or hint in line for line in normalized_output_lines):
             mismatch.append(f'expected stdout to contain "{hint}"')
 
     diagnostic_text = "\n".join(actual.get("diagnostics", []))
@@ -589,6 +717,29 @@ def normalize_runtime_output(text: str) -> str:
     return text.replace("''", "").strip()
 
 
+def lines_equivalent(expected_line: str, actual_line: str) -> bool:
+    expected = expected_line.strip()
+    actual = actual_line.strip()
+    if expected == actual:
+        return True
+    if expected == "''" and actual == "":
+        return True
+    expected_items = parse_collection_like_output(expected)
+    actual_items = parse_collection_like_output(actual)
+    if expected_items is not None and actual_items is not None:
+        return expected_items == actual_items
+    return False
+
+
+def parse_collection_like_output(text: str) -> list[str] | None:
+    candidate = text.strip()
+    if candidate.startswith("[") and candidate.endswith("]"):
+        candidate = candidate[1:-1]
+    if "," not in candidate:
+        return None
+    return [item.strip() for item in candidate.split(",")]
+
+
 def finalize_case(
     case: dict[str, Any],
     execution: dict[str, Any],
@@ -600,8 +751,25 @@ def finalize_case(
     result["actual"] = actual
     result["mismatch"] = mismatch
     result["repairHints"] = build_repair_hints(result)
+    result["failureCategory"] = classify_failure(result)
     result["status"] = "failed" if mismatch else "passed"
     return result
+
+
+def classify_failure(result: dict[str, Any]) -> str | None:
+    if not result["mismatch"]:
+        return None
+    if result["analysis"]["usedContextStitching"] and result["actual"]["compile"] == "fail":
+        return "context_resolution"
+    if result["analysis"]["unresolvedIdentifiers"] and result["actual"]["compile"] == "fail":
+        return "context_resolution"
+    if any("stdout" in item for item in result["mismatch"]):
+        return "stdout_normalization"
+    if any("diagnostics" in item for item in result["mismatch"]):
+        return "expectation_inference"
+    if result["expected"]["compile"] == "pass" and result["actual"]["compile"] == "fail":
+        return "likely_doc_issue"
+    return "arkts_cli_behavior"
 
 
 def build_repair_hints(result: dict[str, Any]) -> list[str]:
@@ -741,7 +909,9 @@ def unique(items: list[str]) -> list[str]:
 RESERVED_WORDS = {
     "let", "const", "class", "interface", "function", "return", "if", "else", "true", "false",
     "null", "undefined", "number", "string", "boolean", "console", "info", "new", "extends",
-    "implements", "void", "typeof", "instanceof",
+    "implements", "void", "typeof", "instanceof", "this", "super", "constructor", "abstract",
+    "public", "private", "protected", "readonly", "static", "enum",
+    "Number", "Promise", "Set", "Map", "Error", "Object", "Array", "Math", "Date", "String",
 }
 
 

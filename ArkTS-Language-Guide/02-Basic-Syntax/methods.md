@@ -13,7 +13,7 @@ Methods are still functions, so they can take parameters, return values, and cal
 Define an instance method directly in the class body:
 
 ```typescript
-class Counter {
+class TapCounter {
   value: number = 0;
 
   increment(): void {
@@ -25,7 +25,7 @@ class Counter {
 Call the method on an instance:
 
 ```typescript
-let counter: Counter = new Counter();
+let counter: TapCounter = new TapCounter();
 counter.increment();
 console.info(counter.value); // 1
 ```
@@ -97,7 +97,7 @@ This keeps the API explicit while still allowing flexible calls.
 Many methods compute and return a result:
 
 ```typescript
-class Rectangle {
+class MeasureBox {
   width: number;
   height: number;
 
@@ -375,7 +375,7 @@ Use overload-style design only when the supported call shapes are meaningfully d
 Not every method changes state. Some methods simply expose derived information:
 
 ```typescript
-class Circle {
+class RoundShape {
   radius: number;
 
   constructor(radius: number) {

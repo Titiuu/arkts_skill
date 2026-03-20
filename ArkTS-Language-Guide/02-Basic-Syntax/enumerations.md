@@ -87,7 +87,7 @@ Explicit numeric values are useful when the enum corresponds to:
 Use string-valued members when the textual representation matters:
 
 ```typescript
-enum Theme {
+enum DisplayTheme {
   Light = 'light',
   Dark = 'dark',
   System = 'system'
@@ -175,7 +175,7 @@ class DownloadTask {
   state: Status = Status.Ready;
 }
 
-let themes: Theme[] = [Theme.Light, Theme.Dark];
+let themes: DisplayTheme[] = [DisplayTheme.Light, DisplayTheme.Dark];
 ```
 
 This is useful when the state space should remain small and explicit.
@@ -191,8 +191,8 @@ function isFinished(status: Status): boolean {
   return status === Status.Completed;
 }
 
-function defaultTheme(): Theme {
-  return Theme.System;
+function defaultTheme(): DisplayTheme {
+  return DisplayTheme.System;
 }
 ```
 
@@ -352,7 +352,7 @@ ArkTS keeps enum syntax close to TypeScript, but some advanced TypeScript patter
 This style is safe and explicit:
 
 ```typescript
-enum Size {
+enum BadgeSize {
   Small = 1,
   Medium = 2,
   Large = 3
@@ -362,7 +362,7 @@ enum Size {
 And this style is also clear:
 
 ```typescript
-enum Environment {
+enum DeployEnvironment {
   Dev = 'dev',
   Test = 'test',
   Prod = 'prod'

@@ -150,6 +150,8 @@ console.info(steps.join(' -> ')); // parse -> check -> emit
 Use `length` when the number of elements matters:
 
 ```typescript
+let steps: string[] = [];
+
 if (steps.length === 0) {
   console.info('No work to do');
 }

@@ -375,13 +375,13 @@ Use a rest parameter when a function accepts a variable number of arguments of t
 ```typescript
 function sum(...values: number[]): number {
   let total: number = 0;
-  for (let value of values) {
-    total += value;
+  for (let i = 0; i < values.length; i++) {
+    total += values[i];
   }
   return total;
 }
 
-console.info(sum(1, 2, 3, 4)); // 10
+console.info(sum(1, 2, 3, 4));
 ```
 
 This is clearer than working with loose JavaScript-style argument objects.

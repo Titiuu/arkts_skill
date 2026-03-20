@@ -231,7 +231,7 @@ function printNickname(profile: Profile): void {
 Constructors may validate inputs before completing initialization:
 
 ```typescript
-class Percentage {
+class ValidatedPercentage {
   value: number;
 
   constructor(value: number) {
@@ -305,7 +305,7 @@ Keep base-class initialization simple and predictable so subclasses remain easy 
 Sometimes a normal constructor is not the clearest API. A static factory method can make intent explicit:
 
 ```typescript
-class Color {
+class RgbColor {
   red: number;
   green: number;
   blue: number;
@@ -316,8 +316,8 @@ class Color {
     this.blue = blue;
   }
 
-  static black(): Color {
-    return new Color(0, 0, 0);
+  static black(): RgbColor {
+    return new RgbColor(0, 0, 0);
   }
 }
 ```

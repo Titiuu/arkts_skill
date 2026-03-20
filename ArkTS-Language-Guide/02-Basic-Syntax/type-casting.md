@@ -17,18 +17,18 @@ Keeping these cases separate makes ArkTS code easier to reason about.
 ArkTS supports `as T` as the casting syntax:
 
 ```typescript
-class Shape {}
+class BaseShape {}
 
-class Circle extends Shape {
+class RoundShape extends BaseShape {
   radius: number = 10;
 }
 
-function createShape(): Shape {
-  return new Circle();
+function createShape(): BaseShape {
+  return new RoundShape();
 }
 
-let shape: Shape = createShape();
-let circle: Circle = shape as Circle;
+let shape: BaseShape = createShape();
+let circle: RoundShape = shape as RoundShape;
 console.info(circle.radius);
 ```
 
@@ -146,7 +146,7 @@ Do not treat `5 as Number` as a normal way to create a boxed value. In ArkTS, ob
 Type checks often appear inside ordinary conditional logic:
 
 ```typescript
-class Message {
+class TextMessageContent {
   text: string;
 
   constructor(text: string) {
@@ -154,7 +154,7 @@ class Message {
   }
 }
 
-class Image {
+class VisualAssetContent {
   url: string;
 
   constructor(url: string) {
@@ -162,8 +162,8 @@ class Image {
   }
 }
 
-function describeContent(content: Message | Image): string {
-  if (content instanceof Message) {
+function describeContent(content: TextMessageContent | VisualAssetContent): string {
+  if (content instanceof TextMessageContent) {
     return content.text;
   }
   return content.url;
