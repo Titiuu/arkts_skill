@@ -7,7 +7,9 @@ description: Retrieve grounded ArkTS language-guide references for pure non-UI A
 
 Use this skill to find real ArkTS documentation quickly and return traceable references.
 
-This skill is for retrieval. It does not default to running `arkts-cli` or `tools/snippets_cli.py`, but it should suggest those commands when validation or execution would help.
+This skill is for retrieval. It does not default to running `arkts-cli` or `tools/snippets_cli.py`. In the source repository, it may suggest those commands as optional follow-ups when validation or execution would help. In copied release packages, do not suggest commands that depend on files outside the package.
+
+In the source repository, this skill lives under `skills/arkts-skill/`. The distributable package is generated under `release/arkts-skill/` and rewrites paths so the copied directory stays self-contained.
 
 ## What this skill covers
 
@@ -15,7 +17,7 @@ This skill is for retrieval. It does not default to running `arkts-cli` or `tool
 - Common-library usage from `ArkTS-Language-Guide/03-Common-Library`
 - Concurrency, runtime, toolchain, migration, and related language-guide sections when the query clearly points there
 - Snippet-level validation metadata derived from the repository's snippet framework
-- `arkts-cli` command hints for checking and running pure non-UI `.ets` programs
+- Source-repository command hints for checking and running pure non-UI `.ets` programs when those tools are available
 
 ## Required behavior
 
@@ -65,7 +67,7 @@ Expand further when:
 
 ## Validation follow-ups
 
-When validation is relevant, suggest one of these commands:
+Only in the source repository, when validation is relevant, suggest one of these commands:
 
 ```bash
 cd arkts-cli && node ./bin/arkts-cli.js --input /abs/path/example.ets --out-dir /abs/path/out --run
@@ -84,8 +86,10 @@ This skill relies on:
 - `references/cli_index.json`
 - `references/topic_aliases.json`
 
-If those files are stale after document edits, rebuild them with:
+If those files are stale after document edits, regenerate them and refresh the distributable package with:
 
 ```bash
-python3 skills/arkts-skill/scripts/build_index.py
+python3 tools/release_arkts_skill.py
 ```
+
+That command refreshes the source indexes and regenerates `release/arkts-skill/` as the distributable package.

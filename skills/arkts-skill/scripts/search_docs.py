@@ -10,6 +10,7 @@ from typing import Any
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 REFERENCE_ROOT = SKILL_ROOT / "references"
+ALLOW_EXTERNAL_COMMAND_HINTS = True
 
 TOKEN_RE = re.compile(r"[a-z][a-z0-9_-]{1,}")
 STOPWORDS = {
@@ -211,6 +212,8 @@ def find_related_cases(
 
 
 def suggest_next_steps(intent: list[str], cli_index: list[dict[str, Any]]) -> list[str]:
+    if not ALLOW_EXTERNAL_COMMAND_HINTS:
+        return []
     wanted = set(intent)
     hints: list[str] = []
     for item in cli_index:
@@ -220,6 +223,8 @@ def suggest_next_steps(intent: list[str], cli_index: list[dict[str, Any]]) -> li
 
 
 def command_hint(intent: list[str], verification_level: str) -> str | None:
+    if not ALLOW_EXTERNAL_COMMAND_HINTS:
+        return None
     wanted = set(intent)
     if wanted.intersection({"run", "debugging"}):
         return "cd arkts-cli && node ./bin/arkts-cli.js --input /abs/path/main.ets --input-dir /abs/path/src --out-dir /abs/path/out --run"

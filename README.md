@@ -62,11 +62,14 @@ The repository now includes a first retrieval implementation under `skills/arkts
 
 This retrieval layer is intentionally lightweight and explainable. It does not depend on an external vector store. Instead, it uses repository-local structured indexes so an agent can quickly cite a real section path, explain why it matched, and then decide whether to open the source markdown or suggest a validation command.
 
+For direct distribution, the repository also generates a self-contained package under `release/arkts-skill/`. That release directory keeps only the assets needed for retrieval and follow-up document reading, without development-only directories such as `temp/` or `reference/`.
+
 ## Repository Structure
 
 - `ArkTS-Language-Guide/`: maintained ArkTS language-guide content, including the completed basic syntax section
 - `arkts-cli/`: standalone validation and execution harness for pure non-UI ArkTS examples
 - `skills/arkts-skill/`: retrieval skill assets, generated indexes, and search scripts for agent workflows
+- `release/arkts-skill/`: distributable ArkTS retrieval package generated from the source skill assets
 - `reference/`: supporting reference material used to complete, compare, and align the guide content
 
 ## How the Pieces Fit Together
@@ -98,11 +101,19 @@ The generated files under `skills/arkts-skill/references/` are:
 Rebuild them after document or snippet-framework changes:
 
 ```bash
-python3 skills/arkts-skill/scripts/build_index.py
+python3 tools/release_arkts_skill.py
 ```
+
+That command refreshes the source indexes under `skills/arkts-skill/references/` and regenerates the distributable package under `release/arkts-skill/`.
 
 Run a retrieval query locally:
 
 ```bash
 python3 skills/arkts-skill/scripts/search_docs.py --query "how do I validate a pure non-UI ArkTS class example and find the right syntax reference?"
+```
+
+Run the same query against the distributable package:
+
+```bash
+python3 release/arkts-skill/scripts/search_docs.py --query "how do I validate a pure non-UI ArkTS class example and find the right syntax reference?"
 ```
