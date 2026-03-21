@@ -53,10 +53,20 @@
 
 这一阶段在 README 中先作为 roadmap 目标描述，当前重点仍然是先把可检索的知识基础和可验证的示例链路建设好，再进一步固化具体检索实现。
 
+目前仓库已经加入第一版检索实现，位于 `skills/arkts-skill/`，包括：
+
+- 面向检索的 `SKILL.md`
+- 基于 `ArkTS-Language-Guide/` 生成的轻量 JSON 索引
+- 复用 `tools/snippets_cli.py` 产物的 snippet 元信息
+- 用于后续验证或运行建议的 `arkts-cli` 命令提示
+
+这一层刻意保持轻量和可解释，不依赖外部向量库。agent 可以先依据本地结构化索引定位真实章节路径，解释命中原因，再决定是否打开原始 markdown 或建议执行验证命令。
+
 ## 仓库结构
 
 - `ArkTS-Language-Guide/`：维护中的 ArkTS 语言指南内容，包括补全后的基础语法部分
 - `arkts-cli/`：用于纯非 UI ArkTS 示例验证和执行的独立工具
+- `skills/arkts-skill/`：服务 agent 工作流的检索 skill、生成索引和检索脚本
 - `reference/`：用于补全文档、比对内容和研究差异的参考资料
 
 ## 各部分之间的关系
@@ -68,3 +78,31 @@
 3. 最后把这套经过校验的语言指南作为 agent 的高质量检索基础
 
 这个顺序不能颠倒。检索质量依赖文档质量，而文档质量又依赖可执行验证。
+
+## 检索资产
+
+`skills/arkts-skill/` 主要面向纯非 UI ArkTS 工作流中的以下场景：
+
+- 代码编写
+- 代码检视
+- 测试编写与验证
+- 示例程序运行与调试
+
+`skills/arkts-skill/references/` 下的生成文件包括：
+
+- `doc_index.json`：语言指南章节级索引
+- `snippet_index.json`：复用最近一次 snippet 运行结果的结构化元信息
+- `cli_index.json`：`arkts-cli` 能力与约束的命令提示
+- `topic_aliases.json`：查询归一化与主题扩展词表
+
+在文档或 snippet 框架更新后，可重新生成这些索引：
+
+```bash
+python3 skills/arkts-skill/scripts/build_index.py
+```
+
+本地执行一次检索：
+
+```bash
+python3 skills/arkts-skill/scripts/search_docs.py --query "如何为纯非 UI ArkTS 类示例找到正确语法依据并验证"
+```

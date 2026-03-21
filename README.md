@@ -53,10 +53,20 @@ The target capability is to help agents efficiently find the correct language ru
 
 This phase is intentionally described as a roadmap goal. The repository is preparing the knowledge base and validation assets first, before locking specific retrieval implementations.
 
+The repository now includes a first retrieval implementation under `skills/arkts-skill/`. It packages:
+
+- a retrieval-focused `SKILL.md`
+- a lightweight JSON index over `ArkTS-Language-Guide/`
+- snippet-derived metadata reused from `tools/snippets_cli.py` outputs
+- `arkts-cli` command hints for optional validation or execution follow-ups
+
+This retrieval layer is intentionally lightweight and explainable. It does not depend on an external vector store. Instead, it uses repository-local structured indexes so an agent can quickly cite a real section path, explain why it matched, and then decide whether to open the source markdown or suggest a validation command.
+
 ## Repository Structure
 
 - `ArkTS-Language-Guide/`: maintained ArkTS language-guide content, including the completed basic syntax section
 - `arkts-cli/`: standalone validation and execution harness for pure non-UI ArkTS examples
+- `skills/arkts-skill/`: retrieval skill assets, generated indexes, and search scripts for agent workflows
 - `reference/`: supporting reference material used to complete, compare, and align the guide content
 
 ## How the Pieces Fit Together
@@ -68,3 +78,31 @@ The repository is meant to evolve in a strict order:
 3. use the validated guide as a high-quality retrieval base for ArkTS-focused agents
 
 That sequence matters. Retrieval quality depends on documentation quality, and documentation quality depends on executable validation.
+
+## Retrieval Assets
+
+`skills/arkts-skill/` is designed for grounded retrieval in pure non-UI ArkTS workflows such as:
+
+- code authoring
+- code review
+- test writing and validation
+- sample program execution and debugging
+
+The generated files under `skills/arkts-skill/references/` are:
+
+- `doc_index.json`: section-level metadata for the language guide
+- `snippet_index.json`: snippet validation metadata reused from the latest snippet run
+- `cli_index.json`: command hints and constraints from `arkts-cli`
+- `topic_aliases.json`: query normalization and topic expansion terms
+
+Rebuild them after document or snippet-framework changes:
+
+```bash
+python3 skills/arkts-skill/scripts/build_index.py
+```
+
+Run a retrieval query locally:
+
+```bash
+python3 skills/arkts-skill/scripts/search_docs.py --query "how do I validate a pure non-UI ArkTS class example and find the right syntax reference?"
+```

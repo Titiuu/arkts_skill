@@ -1,0 +1,113 @@
+{
+  "enum": [
+    "enumeration",
+    "enumerations",
+    "const enum",
+    "enum value",
+    "enum member"
+  ],
+  "class": [
+    "classes",
+    "constructor",
+    "inheritance",
+    "property",
+    "properties",
+    "method",
+    "methods"
+  ],
+  "interface": [
+    "interfaces",
+    "structural typing"
+  ],
+  "generic": [
+    "generics",
+    "type parameter",
+    "generic constraint"
+  ],
+  "type-casting": [
+    "cast",
+    "type cast",
+    "as keyword",
+    "assertion",
+    "narrowing"
+  ],
+  "function": [
+    "functions",
+    "rest parameter",
+    "arrow function",
+    "callback"
+  ],
+  "collection": [
+    "array",
+    "set",
+    "map",
+    "collection types",
+    "container"
+  ],
+  "string": [
+    "strings",
+    "template string"
+  ],
+  "error-handling": [
+    "throw",
+    "try catch",
+    "error",
+    "exception"
+  ],
+  "json": [
+    "json parse",
+    "json stringify"
+  ],
+  "xml": [
+    "xml parsing",
+    "xml generation",
+    "xml conversion"
+  ],
+  "taskpool": [
+    "task pool",
+    "taskgroup",
+    "task group"
+  ],
+  "worker": [
+    "workers",
+    "mainthread",
+    "main thread",
+    "postmessage"
+  ],
+  "sendable": [
+    "@sendable",
+    "sendable object",
+    "sendable class"
+  ],
+  "runtime": [
+    "dynamic import",
+    "lazy import",
+    "module side effects",
+    "native module"
+  ],
+  "toolchain": [
+    "es2abc",
+    "abc",
+    "bytecode",
+    "obfuscation",
+    "arkoptions"
+  ],
+  "migration": [
+    "typescript to arkts",
+    "swift to arkts",
+    "java to arkts"
+  ],
+  "validation": [
+    "snippet",
+    "compile",
+    "syntax check",
+    "run result",
+    "verify"
+  ],
+  "debugging": [
+    "debug",
+    "diagnostic",
+    "diagnostics",
+    "error message"
+  ]
+}
