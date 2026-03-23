@@ -98,7 +98,13 @@ The generated files under `skills/arkts-skill/references/` are:
 - `cli_index.json`: command hints and constraints from `arkts-cli`
 - `topic_aliases.json`: query normalization and topic expansion terms
 
-Rebuild them after document or snippet-framework changes:
+Rebuild the source indexes after document or snippet-framework changes:
+
+```bash
+python3 skills/arkts-skill/scripts/build_index.py
+```
+
+Build the distributable release package when you need to refresh `release/arkts-skill/`:
 
 ```bash
 python3 tools/release_arkts_skill.py

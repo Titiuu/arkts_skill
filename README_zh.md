@@ -62,11 +62,14 @@
 
 这一层刻意保持轻量和可解释，不依赖外部向量库。agent 可以先依据本地结构化索引定位真实章节路径，解释命中原因，再决定是否打开原始 markdown 或建议执行验证命令。
 
+另外，仓库还会生成一个位于 `release/arkts-skill/` 的自包含发布包，用于分发检索能力。这个目录只保留检索和后续阅读所需的资产，不包含 `temp/`、`reference/` 等开发期目录。
+
 ## 仓库结构
 
 - `ArkTS-Language-Guide/`：维护中的 ArkTS 语言指南内容，包括补全后的基础语法部分
 - `arkts-cli/`：用于纯非 UI ArkTS 示例验证和执行的独立工具
 - `skills/arkts-skill/`：服务 agent 工作流的检索 skill、生成索引和检索脚本
+- `release/arkts-skill/`：从 source skill 资产生成的可分发检索包
 - `reference/`：用于补全文档、比对内容和研究差异的参考资料
 
 ## 各部分之间的关系
@@ -95,14 +98,28 @@
 - `cli_index.json`：`arkts-cli` 能力与约束的命令提示
 - `topic_aliases.json`：查询归一化与主题扩展词表
 
-在文档或 snippet 框架更新后，可重新生成这些索引：
+在文档或 snippet 框架更新后，可重新生成 source 侧索引：
 
 ```bash
 python3 skills/arkts-skill/scripts/build_index.py
 ```
 
+如果还需要重新打包 `release/arkts-skill/`，执行：
+
+```bash
+python3 tools/release_arkts_skill.py
+```
+
+这个命令会刷新 `skills/arkts-skill/references/` 下的 source 索引，并重新生成 `release/arkts-skill/` 发布目录。
+
 本地执行一次检索：
 
 ```bash
 python3 skills/arkts-skill/scripts/search_docs.py --query "如何为纯非 UI ArkTS 类示例找到正确语法依据并验证"
+```
+
+对发布包执行同样的检索：
+
+```bash
+python3 release/arkts-skill/scripts/search_docs.py --query "如何为纯非 UI ArkTS 类示例找到正确语法依据并验证"
 ```
