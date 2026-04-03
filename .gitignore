@@ -1,3 +1,6 @@
 reference/
 gitcode_mcp.log
 temp/
+__pycache__/
+*.pyc
+*.pyo
