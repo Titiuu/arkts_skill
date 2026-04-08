@@ -1,7 +1,9 @@
-# ArkTS 语法知识文档
+# ArkTS 语法约束摘要
 
-> 基于 `third_party/typescript/src/linter/ArkTSLinter_1_1` 的规则实现抽取。  
-> 本文将 linter 中隐含的 ArkTS 语言约束整理为自然语言规格，重点说明“允许什么、禁止什么、在什么条件下例外”，而不是解释源码实现流程。
+> 基于 `ArkTSLinter_1_1` 规则实现、配套规则标签以及一组最小样例整理。  
+> 本文将 linter 中隐含的 ArkTS 语言约束整理为自然语言摘要，重点说明“允许什么、禁止什么、在什么条件下例外”，而不是解释源码实现流程。
+
+本文是基于当前实现整理出的工程化摘要，不等同于官方语言规范全文，也不覆盖 UI ArkTS。对多文件模块、shared module 和 TS/ETS 互操作等场景，本文以规则源码为主要依据；对纯非 UI 单文件 `.ets` 场景，附录样例可用 `arkts-cli` 做复现检查。
 
 ## 1. 概述
 
@@ -28,6 +30,12 @@
 - 迁移型规则：规则带有 `migratable` 属性，表示在非严格迁移模式下可能被跳过，但从语言规范角度仍属于 ArkTS 不推荐或不支持写法。
 
 本文在后续章节中默认把错误级规则作为主规格，同时显式注明 warning 和条件放宽。
+
+本文对证据来源使用以下固定口径：
+
+- 规则源码：直接来自 `Problems.ts`、`CookBookMsg.ts`、`TypeScriptLinter.ts` 等实现或规则标签。
+- 样例验证：可由 `examples/` 中的最小 `.ets` 样例配合 `arkts-cli` 复现。
+- 推导说明：对多条规则做的保守归纳，用于解释边界，不应视为比实现更强的规范文本。
 
 ## 3. 声明与作用域
 
@@ -69,12 +77,10 @@ var x = 1
 let [a, b] = [1, 2]
 ```
 
-验证说明：
+证据：
 
-- 已通过 `arkts-cli` 验证：
-  [allow_typed_object_literal_ok.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/allow_typed_object_literal_ok.ets)、
-  [forbid_var_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_var_fail.ets)、
-  [forbid_destructuring_decl_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_destructuring_decl_fail.ets)
+- 规则源码：`arkts-no-var`、`arkts-no-destruct-decls`、`arkts-no-any-unknown`、`arkts-no-definite-assignment`
+- 样例验证：`examples/allow_typed_object_literal_ok.ets`、`examples/forbid_var_fail.ets`、`examples/forbid_destructuring_decl_fail.ets`
 
 ### 3.2 参数声明
 
@@ -133,11 +139,10 @@ function outer(): number {
 }
 ```
 
-验证说明：
+证据：
 
-- 已通过 `arkts-cli` 验证：
-  [allow_arrow_function_ok.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/allow_arrow_function_ok.ets)、
-  [forbid_nested_function_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_nested_function_fail.ets)
+- 规则源码：`arkts-no-func-expressions`、`arkts-no-nested-funcs`、`arkts-no-generators`、`arkts-no-standalone-this`、`arkts-no-implicit-return-types`
+- 样例验证：`examples/allow_arrow_function_ok.ets`、`examples/forbid_nested_function_fail.ets`
 
 ### 3.4 类声明
 
@@ -229,11 +234,10 @@ let ok: Point = { x: 1, y: 2 }
 let bad = { x: 1, y: 2 }
 ```
 
-验证说明：
+证据：
 
-- 已通过 `arkts-cli` 验证：
-  [allow_typed_object_literal_ok.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/allow_typed_object_literal_ok.ets)、
-  [forbid_object_literal_no_context_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_object_literal_no_context_fail.ets)
+- 规则源码：`arkts-no-untyped-obj-literals`、`arkts-no-obj-literals-as-types`、`arkts-identifiers-as-prop-names`、`arkts-no-ambiguity-obj-literal`
+- 样例验证：`examples/allow_typed_object_literal_ok.ets`、`examples/forbid_object_literal_no_context_fail.ets`
 
 ### 4.2 数组字面量
 
@@ -260,11 +264,11 @@ let first: number = values[0]
 let bad = [{ x: 1 }, { y: 2 }]
 ```
 
-验证说明：
+证据：
 
-- 已通过 `arkts-cli` 验证数组元素访问允许写法：
-  [allow_array_element_access_ok.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/allow_array_element_access_ok.ets)
-- “数组中混入无上下文对象字面量”这一负例与对象字面量规则共享同一约束逻辑，本轮未单独落成最小回归文件。
+- 规则源码：`arkts-no-noninferrable-arr-literals`
+- 样例验证：`examples/allow_array_element_access_ok.ets`
+- 备注：数组中混入无上下文对象字面量与对象字面量规则共享同一约束逻辑，附录暂未提供独立最小样例。
 
 ### 4.3 属性访问与元素访问
 
@@ -311,12 +315,10 @@ let p: Point = new Point()
 let bad = p["x"]
 ```
 
-验证说明：
+证据：
 
-- 已通过 `arkts-cli` 验证：
-  [allow_array_element_access_ok.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/allow_array_element_access_ok.ets)、
-  [allow_record_numeric_key_ok.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/allow_record_numeric_key_ok.ets)、
-  [forbid_object_index_access_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_object_index_access_fail.ets)
+- 规则源码：`arkts-identifiers-as-prop-names`、`arkts-no-props-by-index`、`arkts-no-indexed-signatures`、`arkts-sendable-computed-prop-name`
+- 样例验证：`examples/allow_array_element_access_ok.ets`、`examples/allow_record_numeric_key_ok.ets`、`examples/forbid_object_index_access_fail.ets`
 
 ### 4.4 赋值与结构操作
 
@@ -341,10 +343,10 @@ let p: Point = new Point()
 delete p.x
 ```
 
-验证说明：
+证据：
 
-- 已通过 `arkts-cli` 验证：
-  [forbid_delete_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_delete_fail.ets)
+- 规则源码：`arkts-no-destruct-assignment`、`arkts-no-delete`、`arkts-no-comma-outside-loops`、`arkts-no-spread`、`arkts-no-prototype-assignment`、`arkts-no-method-reassignment`
+- 样例验证：`examples/forbid_delete_fail.ets`
 
 ### 4.5 运算符
 
@@ -389,12 +391,10 @@ let p: Point = new Point()
 let ok = "x" in p
 ```
 
-验证说明：
+证据：
 
-- 已通过 `arkts-cli` 验证：
-  [allow_typeof_expression_ok.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/allow_typeof_expression_ok.ets)、
-  [forbid_type_query_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_type_query_fail.ets)、
-  [forbid_in_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_in_fail.ets)
+- 规则源码：`arkts-no-in`、`arkts-instanceof-ref-types`、`arkts-no-polymorphic-unops`、`arkts-no-type-query`、`arkts-no-is`
+- 样例验证：`examples/allow_typeof_expression_ok.ets`、`examples/forbid_type_query_fail.ets`、`examples/forbid_in_fail.ets`
 
 ### 4.6 控制流语句
 
@@ -482,10 +482,10 @@ let ok = "x" in p
 let pair = [1, 2] as const
 ```
 
-验证说明：
+证据：
 
-- 已通过 `arkts-cli` 验证：
-  [forbid_as_const_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_as_const_fail.ets)
+- 规则源码：`arkts-as-casts`、`arkts-no-as-const`、`arkts-sendable-as-expr`、`arkts-sendable-function-as-expr`
+- 样例验证：`examples/forbid_as_const_fail.ets`
 
 ### 5.5 泛型
 
@@ -562,11 +562,11 @@ let inc = (x: number): number => x + 1
 let bound = inc.bind(undefined, 1)
 ```
 
-验证说明：
+证据：
 
-- 已通过 `arkts-cli` 验证 `bind` 会产生 warning，但该最小示例还伴随 `any/unknown` 相关错误：
-  [warn_function_bind_warn.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/warn_function_bind_warn.ets)
-- 因此文档对 `Function.bind` 的定位仍以 linter 规则为准，即“warning 级限制”，而不是推荐写法。
+- 规则源码：`arkts-no-func-apply-call`、`arkts-no-func-bind`、`arkts-no-func-props`
+- 样例验证：`examples/warn_function_bind_warn.ets`
+- 备注：`Function.bind` 在当前实现中属于 warning 级限制；最小样例同时可能伴随其他错误。
 
 ## 7. 模块与导入导出
 
@@ -601,9 +601,10 @@ import { foo } from "./foo"
 import data from "./a.json" assert { type: "json" }
 ```
 
-验证说明：
+证据：
 
-- 这些示例依赖多文件模块上下文；本轮未用单文件 `arkts-cli` 做直接回归，示例依据 linter 规则抽取。
+- 规则源码：`arkts-no-misplaced-imports`、`arkts-no-require`、`arkts-no-export-assignment`、`arkts-no-import-assertions`
+- 备注：这些示例涉及多文件模块上下文，本文以规则源码为主要依据；附录未提供单文件独立样例。
 
 ### 7.2 特殊模块形式
 
@@ -709,11 +710,10 @@ class Box {
 }
 ```
 
-验证说明：
+证据：
 
-- 已通过 `arkts-cli` 验证：
-  [allow_sendable_class_ok.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/allow_sendable_class_ok.ets)、
-  [forbid_sendable_missing_field_type_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_sendable_missing_field_type_fail.ets)
+- 规则源码：`arkts-sendable-class-inheritance`、`arkts-sendable-prop-types`、`arkts-sendable-definite-assignment`、`arkts-sendable-generic-types`、`arkts-sendable-obj-init`、`arkts-sendable-explicit-field-type`
+- 样例验证：`examples/allow_sendable_class_ok.ets`、`examples/forbid_sendable_missing_field_type_fail.ets`
 
 ### 9.4 `Sendable` 接口
 
@@ -793,9 +793,10 @@ import "./side-effect-only"
 export * from "./other"
 ```
 
-验证说明：
+证据：
 
-- 这些示例依赖多文件模块布局；本轮未用单文件 `arkts-cli` 直接验证，示例依据 linter 规则整理。
+- 规则源码：`arkts-no-side-effects-imports`、`arkts-shared-module-exports`、`arkts-shared-module-no-wildcard-export`
+- 备注：这些示例依赖多文件模块布局，本文以规则源码为主要依据；附录未提供单文件独立样例。
 
 ### 10.2 taskpool 与并发函数
 
@@ -844,11 +845,11 @@ warning 示例：
 let g = globalThis
 ```
 
-验证说明：
+证据：
 
-- 已通过 `arkts-cli` 验证：
-  [warn_global_this_warn.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/warn_global_this_warn.ets)
-- 该示例会输出 warning，但整体 `Syntax Check` 仍可通过。
+- 规则源码：`arkts-no-definite-assignment`、`arkts-no-globalthis`、`arkts-no-func-bind`、`arkts-no-classes-as-obj`、`arkts-limited-esobj`、`arkts-shared-module-exports`、`arkts-sendable-prop-types`
+- 样例验证：`examples/warn_global_this_warn.ets`
+- 备注：warning 不会阻止 `Syntax Check: OK`。
 
 ### 11.3 条件允许规则
 
@@ -1001,34 +1002,47 @@ let g = globalThis
 - 对象模型：属性名必须静态可判定、索引访问受限、原型改写受限、函数对象反射式调用受限。
 - 并发与共享：`Sendable`、shared module、taskpool 并发函数。
 
-## 14. 附录 C：示例验证摘要
+## 14. 附录 C：样例与复现方法
 
-以下示例已用 `arkts-cli` 做过回归验证：
+以下样例可用于复现本文中已经给出“样例验证”结论的单文件场景：
 
-| 示例文件 | 预期 | 实际 |
+| 示例文件 | 预期 | 代表诊断或结果 |
 | --- | --- | --- |
-| [allow_typed_object_literal_ok.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/allow_typed_object_literal_ok.ets) | 允许 | `Syntax Check: OK` |
-| [allow_array_element_access_ok.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/allow_array_element_access_ok.ets) | 允许 | `Syntax Check: OK` |
-| [allow_typeof_expression_ok.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/allow_typeof_expression_ok.ets) | 允许 | `Syntax Check: OK` |
-| [allow_arrow_function_ok.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/allow_arrow_function_ok.ets) | 允许 | `Syntax Check: OK` |
-| [allow_sendable_class_ok.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/allow_sendable_class_ok.ets) | 允许 | `Syntax Check: OK` |
-| [allow_record_numeric_key_ok.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/allow_record_numeric_key_ok.ets) | 允许 | `Syntax Check: OK` |
-| [forbid_var_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_var_fail.ets) | 报错 | `arkts-no-var` |
-| [forbid_destructuring_decl_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_destructuring_decl_fail.ets) | 报错 | `arkts-no-destruct-decls` |
-| [forbid_object_literal_no_context_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_object_literal_no_context_fail.ets) | 报错 | `arkts-no-untyped-obj-literals` |
-| [forbid_object_index_access_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_object_index_access_fail.ets) | 报错 | `arkts-no-props-by-index` |
-| [forbid_type_query_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_type_query_fail.ets) | 报错 | `arkts-no-type-query` |
-| [forbid_nested_function_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_nested_function_fail.ets) | 报错 | `arkts-no-nested-funcs` |
-| [forbid_as_const_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_as_const_fail.ets) | 报错 | `arkts-no-as-const` |
-| [forbid_delete_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_delete_fail.ets) | 报错 | `arkts-no-delete` |
-| [forbid_in_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_in_fail.ets) | 报错 | `arkts-no-in` |
-| [forbid_sendable_missing_field_type_fail.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/forbid_sendable_missing_field_type_fail.ets) | 报错 | `arkts-sendable-explicit-field-type` |
-| [warn_global_this_warn.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/warn_global_this_warn.ets) | warning | `arkts-no-globalthis`，整体仍 `Syntax Check: OK` |
-| [warn_function_bind_warn.ets](/home/liuqian/workspace/openharmony/third_party/typescript/src/linter/ArkTSLinter_1_1/examples/warn_function_bind_warn.ets) | warning | 命中 `arkts-no-func-bind`，同时伴随 `arkts-no-any-unknown` 相关错误 |
+| `examples/allow_typed_object_literal_ok.ets` | 允许 | `Syntax Check: OK` |
+| `examples/allow_array_element_access_ok.ets` | 允许 | `Syntax Check: OK` |
+| `examples/allow_typeof_expression_ok.ets` | 允许 | `Syntax Check: OK` |
+| `examples/allow_arrow_function_ok.ets` | 允许 | `Syntax Check: OK` |
+| `examples/allow_sendable_class_ok.ets` | 允许 | `Syntax Check: OK` |
+| `examples/allow_record_numeric_key_ok.ets` | 允许 | `Syntax Check: OK` |
+| `examples/forbid_var_fail.ets` | 报错 | `arkts-no-var` |
+| `examples/forbid_destructuring_decl_fail.ets` | 报错 | `arkts-no-destruct-decls` |
+| `examples/forbid_object_literal_no_context_fail.ets` | 报错 | `arkts-no-untyped-obj-literals` |
+| `examples/forbid_object_index_access_fail.ets` | 报错 | `arkts-no-props-by-index` |
+| `examples/forbid_type_query_fail.ets` | 报错 | `arkts-no-type-query` |
+| `examples/forbid_nested_function_fail.ets` | 报错 | `arkts-no-nested-funcs` |
+| `examples/forbid_as_const_fail.ets` | 报错 | `arkts-no-as-const` |
+| `examples/forbid_delete_fail.ets` | 报错 | `arkts-no-delete` |
+| `examples/forbid_in_fail.ets` | 报错 | `arkts-no-in` |
+| `examples/forbid_sendable_missing_field_type_fail.ets` | 报错 | `arkts-sendable-explicit-field-type` |
+| `examples/warn_global_this_warn.ets` | warning | `arkts-no-globalthis`，整体仍 `Syntax Check: OK` |
+| `examples/warn_function_bind_warn.ets` | warning | 命中 `arkts-no-func-bind`，并可能伴随其他错误 |
+
+通用复现命令：
+
+```bash
+node ./arkts-cli/bin/arkts-cli.js \
+  --input third_party/typescript/src/linter/ArkTSLinter_1_1/examples/<file>.ets \
+  --out-dir <tmp-dir>
+```
+
+说明：
+
+- `arkts-cli` 当前只覆盖纯非 UI `.ets` 单文件场景。
+- 多文件模块、shared module 和 TS/ETS 互操作规则主要依据规则源码，不在本附录的单文件复现范围内。
 
 ## 15. 结论
 
-如果只看这套 linter 反映出的语言边界，ArkTS 的核心不是“尽可能兼容 TypeScript”，而是“在 TypeScript 的语法外壳里，保留一套更可控、更静态、更适合并发与跨模块共享的数据模型”。
+如果只看这套 linter 反映出的语言边界，ArkTS 的核心不是“尽可能兼容 TypeScript”，而是在 TypeScript 的语法外壳里保留一套更可控、更静态、更适合并发与跨模块共享的数据模型。
 
 它鼓励：
 
@@ -1037,6 +1051,8 @@ let g = globalThis
 - 类和接口建模
 - 保守的对象使用方式
 - 受控的并发数据流
+
+本文适合用作当前实现下的规则摘要、样例索引和工程实践速查；它不应替代官方语言规范、SDK 文档或未来版本实现说明。
 
 它压缩：
 
