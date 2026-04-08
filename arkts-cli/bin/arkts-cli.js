@@ -221,7 +221,7 @@ function createWorkspace(options) {
   fs.writeFileSync(moduleJsonPath, JSON.stringify({
     app: {
       bundleName: options.bundleName,
-      minAPIVersion: 8
+      minAPIVersion: 12
     },
     module: {
       name: options.moduleName,
@@ -351,9 +351,10 @@ function runChecker(workspace, options) {
     modulePath: workspace.projectDir,
     packageManagerType: options.packageManagerType,
     compilerTypes: workspace.compilerTypes,
+    compatibleSdkVersion: 12,
     compileMode: 'moduleJson',
     moduleRootPath: workspace.projectDir,
-    strictCheckerOnly: false,
+    strictCheckerOnly: true,
     allowEtsAnnotations: true,
     projectArkOption: {
       arkTSVersion: 'ArkTS_1_1',
