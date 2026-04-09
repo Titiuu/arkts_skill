@@ -69,7 +69,7 @@
 - `ArkTS-Language-Guide/`：维护中的 ArkTS 语言指南内容，包括补全后的基础语法部分
 - `arkts-cli/`：用于纯非 UI ArkTS 示例验证和执行的独立工具
 - `skills/arkts-skill/`：服务 agent 工作流的检索 skill、生成索引和检索脚本
-- `release/arkts-skill/`：从 source skill 资产生成的可分发检索包
+- `release/arkts-skill/`：从 source skill 资产生成的不依赖本地环境和arkts-cli的轻量级可分发skill包
 - `reference/`：用于补全文档、比对内容和研究差异的参考资料
 
 ## 各部分之间的关系

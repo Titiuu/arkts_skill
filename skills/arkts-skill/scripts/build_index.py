@@ -11,6 +11,9 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 GUIDE_ROOT = REPO_ROOT / "ArkTS-Language-Guide"
+LINTER_ROOT = REPO_ROOT / "linter"
+LINTER_SUMMARY = LINTER_ROOT / "ArkTS_Syntax_Knowledge_From_Linter.md"
+LINTER_EXAMPLES_ROOT = LINTER_ROOT / "examples"
 REFERENCE_ROOT = SKILL_ROOT / "references"
 ARKTS_CLI_README = REPO_ROOT / "arkts-cli" / "README.md"
 SNIPPET_RUNS_ROOT = REPO_ROOT / "temp" / "snippet-runs" / "02-Basic-Syntax"
@@ -93,6 +96,33 @@ TOPIC_ALIASES = {
     "migration": ["typescript to arkts", "swift to arkts", "java to arkts"],
     "validation": ["snippet", "compile", "syntax check", "run result", "verify"],
     "debugging": ["debug", "diagnostic", "diagnostics", "error message"],
+    "linter": ["lint", "rule", "rules", "constraint", "constraints", "限制", "约束", "规则"],
+    "var": ["let instead of var", "arkts-no-var", "禁止 var", "不能用 var", "var 声明"],
+    "destructuring": [
+        "destructuring declaration",
+        "destructuring",
+        "arkts-no-destruct-decls",
+        "解构",
+        "解构声明",
+        "解构赋值",
+    ],
+    "object-literal": [
+        "object literal",
+        "arkts-no-untyped-obj-literals",
+        "arkts-no-obj-literals-as-types",
+        "对象字面量",
+        "无上下文对象字面量",
+    ],
+    "sendable-rule": [
+        "sendable constraint",
+        "sendable rule",
+        "共享约束",
+        "并发约束",
+        "sendable 字段",
+    ],
+    "typeof": ["type query", "typeof expression", "forbid_type_query", "type query fail", "typeof"],
+    "delete": ["forbid_delete", "delete operator", "delete 表达式", "delete 操作符"],
+    "in-operator": ["forbid_in", "in operator", "in 表达式"],
 }
 
 INTENT_HINTS = {
@@ -106,12 +136,27 @@ INTENT_HINTS = {
     "api-usage": ["api", "library", "json", "xml", "container"],
 }
 
+RULE_TOPIC_MAP = {
+    "arkts-no-var": ("var", "Use let Instead of var"),
+    "arkts-no-destruct-decls": ("destructuring-variable-decls", "Destructuring Variable Declarations"),
+    "arkts-no-destruct-assignment": ("destructuring-assignment", "Destructuring Assignment"),
+    "arkts-no-destruct-params": ("destructuring-params", "Destructuring Parameters"),
+    "arkts-no-untyped-obj-literals": ("object-literal", "Untyped Object Literals"),
+    "arkts-no-obj-literals-as-types": ("object-literal-types", "Object Literals as Types"),
+    "arkts-no-type-query": ("typeof-type-query", "typeof in Type Positions"),
+    "arkts-no-delete": ("delete-operator", "delete Operator"),
+    "arkts-no-in": ("in-operator", "in Operator"),
+    "arkts-no-nested-funcs": ("nested-functions", "Nested Functions"),
+    "arkts-no-standalone-this": ("standalone-this", "Standalone this"),
+}
+
 
 def main() -> int:
     REFERENCE_ROOT.mkdir(parents=True, exist_ok=True)
 
     snippet_index = build_snippet_index()
     doc_index = build_doc_index(snippet_index)
+    doc_index.extend(build_linter_index())
     cli_index = build_cli_index()
 
     write_json(REFERENCE_ROOT / "snippet_index.json", snippet_index)
@@ -206,8 +251,59 @@ def build_doc_index(snippet_index: list[dict[str, Any]]) -> list[dict[str, Any]]
                     "non_ui_relevance": infer_non_ui_relevance(relative_path, section, config["non_ui_relevance"]),
                     "verification_level": infer_section_verification_level(section, file_verification_level, file_snippets),
                     "has_typescript_snippet": section["has_typescript_snippet"],
+                    "source_kind": "language-guide",
+                    "source_label": "official-guide",
+                    "evidence_strength": "primary",
+                    "related_examples": [],
+                    "rule_tags": extract_rule_tags(relative_path, section, section_keywords),
+                    "section_kind": infer_section_kind(relative_path, section),
+                    "topic_key": infer_topic_key(relative_path, section, section_keywords),
+                    "topic_label": infer_topic_label(relative_path, section, section_keywords),
                 }
             )
+    return records
+
+
+def build_linter_index() -> list[dict[str, Any]]:
+    if not LINTER_SUMMARY.exists():
+        return []
+
+    relative_path = LINTER_SUMMARY.relative_to(REPO_ROOT).as_posix()
+    sections = extract_sections(LINTER_SUMMARY)
+    records: list[dict[str, Any]] = []
+    for index, section in enumerate(sections):
+        keywords = build_section_keywords(section)
+        domain_tags = unique(
+            ["basic-syntax", "pure-non-ui", "linter", "restrictions"]
+            + infer_domain_tags(relative_path, section, keywords)
+        )
+        records.append(
+            {
+                "id": f"{relative_path}#section-{index}",
+                "path": relative_path,
+                "title": LINTER_SUMMARY.stem,
+                "section_path": section["section_path"],
+                "heading_level": section["heading_level"],
+                "content_summary": summarize_section(section["body"]),
+                "keywords": keywords,
+                "capabilities": sorted(
+                    set(infer_capabilities(section, ["authoring", "review", "validation", "debugging"]))
+                    | {"testing"}
+                ),
+                "domain_tags": domain_tags,
+                "non_ui_relevance": "high",
+                "verification_level": "doc_only",
+                "has_typescript_snippet": section["has_typescript_snippet"],
+                "source_kind": "linter",
+                "source_label": "linter-summary",
+                "evidence_strength": "supplemental",
+                "related_examples": extract_linter_examples(section["body"]),
+                "rule_tags": extract_rule_tags(relative_path, section, keywords),
+                "section_kind": infer_section_kind(relative_path, section),
+                "topic_key": infer_topic_key(relative_path, section, keywords),
+                "topic_label": infer_topic_label(relative_path, section, keywords),
+            }
+        )
     return records
 
 
@@ -254,7 +350,7 @@ def finalize_section(section: dict[str, Any]) -> dict[str, Any]:
 def summarize_section(body: str) -> str:
     for paragraph in split_paragraphs(body):
         cleaned = strip_markdown_noise(paragraph)
-        if cleaned:
+        if cleaned and cleaned not in {"规则定义：", "允许边界：", "补充说明：", "示例：", "证据："}:
             return limit_words(cleaned, 36)
     return ""
 
@@ -297,6 +393,10 @@ def infer_domain_tags(relative_path: str, section: dict[str, Any], keywords: lis
     tags: list[str] = []
     if "basic-syntax" in relative_path.lower():
         tags.append("pure-non-ui")
+    if relative_path.startswith("linter/"):
+        tags.append("pure-non-ui")
+        tags.append("linter")
+        tags.append("basic-syntax")
     if "common-library" in relative_path.lower():
         tags.append("pure-non-ui")
         tags.append("api-usage")
@@ -407,6 +507,106 @@ def extract_code_symbols(code: str) -> list[str]:
 def tokens_from_text(text: str) -> list[str]:
     lowered = re.sub(r"<!--.*?-->", " ", text, flags=re.S).lower().replace("/", " ").replace(".", " ")
     return [token for token in TOKEN_RE.findall(lowered) if token not in STOPWORDS]
+
+
+def extract_linter_examples(body: str) -> list[str]:
+    matches = re.findall(r"`(examples/[^`]+\.ets)`", body)
+    existing = []
+    for match in matches:
+        full_path = LINTER_ROOT / match
+        if full_path.exists():
+            existing.append((LINTER_ROOT / match).relative_to(REPO_ROOT).as_posix())
+    return unique(existing)
+
+
+def extract_rule_tags(relative_path: str, section: dict[str, Any], keywords: list[str]) -> list[str]:
+    text = " ".join(section["section_path"]) + "\n" + section["body"]
+    found = re.findall(r"\barkts-[a-z0-9-]+\b", text.lower())
+    rules = unique(found)
+    if rules:
+        return rules
+
+    keyword_set = set(keywords)
+    inferred: list[str] = []
+    if relative_path.startswith("linter/"):
+        if {"var", "let"}.issubset(keyword_set):
+            inferred.append("arkts-no-var")
+        if "destructuring" in keyword_set:
+            inferred.append("arkts-no-destruct-decls")
+        if "typeof" in keyword_set and "type" in keyword_set:
+            inferred.append("arkts-no-type-query")
+        if "object" in keyword_set and "literal" in keyword_set:
+            inferred.append("arkts-no-untyped-obj-literals")
+        if "delete" in keyword_set:
+            inferred.append("arkts-no-delete")
+    return unique(inferred)
+
+
+def infer_section_kind(relative_path: str, section: dict[str, Any]) -> str:
+    joined = " ".join(section["section_path"]).lower()
+    if relative_path.startswith("linter/"):
+        if "附录" in joined or "appendix" in joined or "索引" in joined or "速查" in joined:
+            return "linter-appendix"
+        return "linter-rule"
+    if "/09-Migration-Guide/" in relative_path:
+        return "migration-recipe"
+    if "restriction" in joined or "restrictions" in joined:
+        return "guide-rule"
+    return "guide-concept"
+
+
+def infer_topic_key(relative_path: str, section: dict[str, Any], keywords: list[str]) -> str:
+    rule_tags = extract_rule_tags(relative_path, section, keywords)
+    for rule_tag in rule_tags:
+        topic_info = RULE_TOPIC_MAP.get(rule_tag)
+        if topic_info is not None:
+            return topic_info[0]
+
+    path_text = f"{relative_path} {' '.join(section['section_path'])}".lower()
+    keyword_set = set(keywords)
+    if "sendable" in keyword_set and "field" in keyword_set:
+        return "sendable-class-fields"
+    if "sendable" in keyword_set and "class" in keyword_set:
+        return "sendable-class"
+    if "object" in keyword_set and "literal" in keyword_set:
+        return "object-literal"
+    if "typeof" in keyword_set:
+        return "typeof-type-query"
+    if "destructuring" in keyword_set:
+        return "destructuring-variable-decls"
+    if "var" in keyword_set and "let" in keyword_set:
+        return "var"
+    if "delete" in keyword_set:
+        return "delete-operator"
+    if "sendable" in path_text:
+        return "sendable"
+
+    return slugify_topic(section["section_path"][-1] if section["section_path"] else Path(relative_path).stem)
+
+
+def infer_topic_label(relative_path: str, section: dict[str, Any], keywords: list[str]) -> str:
+    rule_tags = extract_rule_tags(relative_path, section, keywords)
+    for rule_tag in rule_tags:
+        topic_info = RULE_TOPIC_MAP.get(rule_tag)
+        if topic_info is not None:
+            return topic_info[1]
+
+    topic_key = infer_topic_key(relative_path, section, keywords)
+    if topic_key == "sendable-class-fields":
+        return "Sendable Class Fields"
+    if topic_key == "sendable-class":
+        return "Sendable Classes"
+    if topic_key == "sendable":
+        return "Sendable"
+    return section["section_path"][-1] if section["section_path"] else topic_key
+
+
+def slugify_topic(text: str) -> str:
+    lowered = text.lower()
+    lowered = re.sub(r"`([^`]+)`", r"\1", lowered)
+    lowered = re.sub(r"[^a-z0-9]+", "-", lowered)
+    lowered = re.sub(r"-{2,}", "-", lowered).strip("-")
+    return lowered or "general"
 
 
 def limit_words(text: str, max_words: int) -> str:

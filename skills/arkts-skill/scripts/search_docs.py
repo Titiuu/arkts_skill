@@ -30,10 +30,53 @@ INTENT_HINTS = {
     "api-usage": ["api", "library", "json", "xml", "buffer", "container"],
 }
 
+DIAGNOSTIC_HINTS = (
+    "error",
+    "errors",
+    "diagnose",
+    "diagnostic",
+    "debug",
+    "fix",
+    "报错",
+    "错误",
+    "失败",
+    "field type",
+)
+
+RESTRICTION_HINTS = (
+    "forbid",
+    "forbidden",
+    "restriction",
+    "restrictions",
+    "warning",
+    "warn",
+    "rule",
+    "rules",
+    "linter",
+    "constraint",
+    "constraints",
+    "cannot",
+    "can't",
+    "not support",
+    "not allowed",
+    "禁止",
+    "约束",
+    "限制",
+    "规则",
+    "不能",
+    "不允许",
+    "为什么不能",
+)
+
 PRIORITY_BUCKET = {
     "high": 15,
     "medium": 8,
     "low": 0,
+}
+
+SOURCE_KIND_BONUS = {
+    "language-guide": 8,
+    "linter": 4,
 }
 
 VERIFICATION_BONUS = {
@@ -67,13 +110,17 @@ def main() -> int:
     intent = classify_intent(args.query)
     terms = expand_terms(args.query, topic_aliases)
     canonical_hits = canonical_matches(args.query.lower(), topic_aliases)
-    results = rank_docs(args.query, terms, canonical_hits, intent, doc_index, snippet_index, args.limit)
+    query_profile = build_query_profile(args.query, canonical_hits, topic_aliases)
+    scored_sections = score_sections(args.query, terms, canonical_hits, intent, doc_index, snippet_index, topic_aliases)
+    results = build_flat_results(scored_sections, args.limit)
+    grouped_results = build_grouped_results(scored_sections, args.limit, query_profile)
     suggested_next_steps = suggest_next_steps(intent, cli_index)
 
     payload = {
         "query": args.query,
         "intent": intent,
         "results": results,
+        "grouped_results": grouped_results,
         "suggested_next_steps": suggested_next_steps,
     }
     print(json.dumps(payload, ensure_ascii=False, indent=2))
@@ -98,31 +145,31 @@ def expand_terms(query: str, topic_aliases: dict[str, list[str]]) -> set[str]:
     return terms
 
 
-def rank_docs(
+def score_sections(
     query: str,
     terms: set[str],
     canonical_hits: set[str],
     intent: list[str],
     doc_index: list[dict[str, Any]],
     snippet_index: list[dict[str, Any]],
-    limit: int,
+    topic_aliases: dict[str, list[str]],
 ) -> list[dict[str, Any]]:
     snippets_by_file: dict[str, list[dict[str, Any]]] = {}
     for item in snippet_index:
         snippets_by_file.setdefault(item["sourceFile"], []).append(item)
 
-    scored: list[tuple[int, dict[str, Any], list[str]]] = []
+    scored: list[dict[str, Any]] = []
     lowered = query.lower()
+    query_profile = build_query_profile(query, canonical_hits, topic_aliases)
     for item in doc_index:
         score = 0
         reasons: list[str] = []
         title_text = " ".join(item["section_path"]).lower()
-        title_terms = set(tokens_from_text(title_text))
         keyword_terms = set(item.get("keywords", []))
         path_text = f"{item['path']} {' '.join(item['section_path'])}".lower()
-        path_terms = set(tokens_from_text(path_text))
+        searchable_parts = [title_text, path_text]
 
-        exact_matches = sorted(term for term in terms if term in title_text)
+        exact_matches = sorted(term for term in terms if has_term_match(title_text, term))
         if exact_matches:
             score += 30 + len(exact_matches) * 3
             reasons.append(f"section heading matches {', '.join(exact_matches[:4])}")
@@ -132,7 +179,7 @@ def rank_docs(
             score += 18 + len(keyword_matches) * 2
             reasons.append(f"keywords match {', '.join(keyword_matches[:4])}")
 
-        path_matches = sorted(term for term in terms if term in path_terms)
+        path_matches = sorted(term for term in terms if any(has_term_match(part, term) for part in searchable_parts))
         if path_matches:
             score += 22 + len(path_matches) * 2
             reasons.append(f"path matches {', '.join(path_matches[:4])}")
@@ -143,7 +190,9 @@ def rank_docs(
         for name in intent:
             if name in item.get("capabilities", []):
                 score += 7
+        score += SOURCE_KIND_BONUS.get(item.get("source_kind", "language-guide"), 0)
         score += direct_topic_boost(item, canonical_hits)
+        score += source_kind_boost(item, query_profile)
         if any(name in lowered for name in ("worker", "taskpool", "sendable", "runtime", "bytecode", "es2abc")):
             for tag in item.get("domain_tags", []):
                 score += DOMAIN_PREFERENCE.get(tag, 0)
@@ -154,6 +203,13 @@ def rank_docs(
 
         score += PRIORITY_BUCKET.get(item.get("non_ui_relevance", "low"), 0)
         score += VERIFICATION_BONUS.get(item.get("verification_level", "doc_only"), 0)
+        score += section_kind_boost(item, query_profile)
+        if item.get("source_kind") == "linter" and item.get("related_examples"):
+            score += 10
+        if item.get("source_kind") == "linter" and not is_appendix_section(item):
+            score += 8
+        if is_appendix_section(item):
+            score -= 20
         score -= max(len(item.get("section_path", [])) - 2, 0)
         if not item.get("summary") and not item.get("content_summary"):
             score -= 6
@@ -176,19 +232,97 @@ def rank_docs(
         if not reasons:
             reasons.append("matched by category and capability ranking")
 
-        result = {
-            "path": item["path"],
-            "section_path": item["section_path"],
-            "summary": item["content_summary"],
-            "match_reasons": reasons,
-            "verification_level": item["verification_level"],
-            "related_snippet_case_ids": [case["caseId"] for case in related_cases[:3]],
-            "next_command_hint": command_hint(intent, item["verification_level"]),
-        }
-        scored.append((score, result, reasons))
+        scored.append(
+            {
+                "score": score,
+                "path": item["path"],
+                "section_path": item["section_path"],
+                "summary": item["content_summary"],
+                "match_reasons": reasons,
+                "verification_level": item["verification_level"],
+                "source_kind": item.get("source_kind", "language-guide"),
+                "source_label": item.get("source_label", "official-guide"),
+                "evidence_strength": item.get("evidence_strength", "primary"),
+                "related_examples": item.get("related_examples", []),
+                "related_snippet_case_ids": [case["caseId"] for case in related_cases[:3]],
+                "next_command_hint": command_hint(intent, item["verification_level"]),
+                "topic_key": item.get("topic_key", "general"),
+                "topic_label": item.get("topic_label", "General"),
+                "rule_tags": item.get("rule_tags", []),
+                "section_kind": item.get("section_kind", "guide-concept"),
+                "heading_level": item.get("heading_level", 1),
+            }
+        )
 
-    scored.sort(key=lambda pair: (-pair[0], pair[1]["path"], pair[1]["section_path"]))
-    return [item for _, item, _ in scored[:limit]]
+    scored.sort(key=lambda item: (-item["score"], item["path"], item["section_path"]))
+    return scored
+
+
+def build_flat_results(scored_sections: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+    filtered_sections = filter_scored_sections(scored_sections)
+    selected: list[dict[str, Any]] = []
+    seen: set[tuple[str, tuple[str, ...]]] = set()
+    per_topic_count: dict[str, int] = {}
+    for item in filtered_sections:
+        key = (item["path"], tuple(item["section_path"]))
+        if key in seen:
+            continue
+        topic_key = item.get("topic_key", "general")
+        if per_topic_count.get(topic_key, 0) >= 2:
+            continue
+        seen.add(key)
+        per_topic_count[topic_key] = per_topic_count.get(topic_key, 0) + 1
+        selected.append(strip_internal_fields(item))
+        if len(selected) >= limit:
+            break
+    return selected
+
+
+def build_grouped_results(
+    scored_sections: list[dict[str, Any]],
+    limit: int,
+    query_profile: dict[str, Any],
+) -> list[dict[str, Any]]:
+    filtered_sections = filter_scored_sections(scored_sections)
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for item in filtered_sections[:40]:
+        groups.setdefault(item.get("topic_key", "general"), []).append(item)
+
+    grouped: list[dict[str, Any]] = []
+    for topic_key, items in groups.items():
+        ranked_items = sorted(items, key=lambda item: (-item["score"], item["path"], item["section_path"]))
+        primary = choose_primary_reference(ranked_items)
+        support = choose_supporting_references(ranked_items, primary)
+        if query_profile["needs_multi_source_evidence"]:
+            support = supplement_supporting_references(primary, support, scored_sections)
+        source_mix = unique(item.get("source_label", item.get("source_kind", "unknown")) for item in [primary] + support)
+        group_score = primary["score"]
+        if len(source_mix) > 1:
+            group_score += 18
+        if any(item["verification_level"] == "snippet_validated" for item in ranked_items):
+            group_score += 10
+        if any(item["source_kind"] == "linter" and item.get("related_examples") for item in ranked_items):
+            group_score += 6
+
+        grouped.append(
+            {
+                "topic_key": topic_key,
+                "topic_label": primary.get("topic_label", topic_key),
+                "group_score": group_score,
+                "source_mix": source_mix,
+                "rule_tags": unique(tag for item in ranked_items for tag in item.get("rule_tags", [])),
+                "primary_reference": strip_internal_fields(primary),
+                "supporting_references": [strip_internal_fields(item) for item in support],
+                "related_examples": unique(example for item in ranked_items for example in item.get("related_examples", []))[:6],
+                "related_snippet_case_ids": unique(case_id for item in ranked_items for case_id in item.get("related_snippet_case_ids", []))[:6],
+                "next_command_hint": first_non_null(item.get("next_command_hint") for item in ranked_items),
+            }
+        )
+
+    grouped.sort(key=lambda item: (-item["group_score"], item["topic_key"]))
+    for item in grouped:
+        item.pop("group_score", None)
+    return grouped[:limit]
 
 
 def find_related_cases(
@@ -250,6 +384,33 @@ def canonical_matches(query: str, topic_aliases: dict[str, list[str]]) -> set[st
     return matched
 
 
+def build_query_profile(
+    query: str,
+    canonical_hits: set[str],
+    topic_aliases: dict[str, list[str]],
+) -> dict[str, Any]:
+    lowered = query.lower()
+    restriction_like = any(hint in lowered for hint in RESTRICTION_HINTS)
+    diagnostic_like = any(hint in lowered for hint in DIAGNOSTIC_HINTS)
+    comparison_like = any(hint in lowered for hint in ("difference", "differences", "compare", "comparison", "vs"))
+    syntax_like = bool(
+        restriction_like
+        or canonical_hits.intersection({"var", "destructuring", "object-literal", "sendable-rule", "typeof", "delete", "in-operator"})
+        or any(alias in lowered for alias in topic_aliases.get("linter", []))
+    )
+    specific_rule_hits = len(
+        canonical_hits.intersection({"var", "destructuring", "object-literal", "sendable-rule", "typeof", "delete", "in-operator"})
+    )
+    return {
+        "restriction_like": restriction_like,
+        "diagnostic_like": diagnostic_like,
+        "comparison_like": comparison_like,
+        "syntax_restriction_like": syntax_like,
+        "specific_rule_hits": specific_rule_hits,
+        "needs_multi_source_evidence": restriction_like or diagnostic_like,
+    }
+
+
 def direct_topic_boost(item: dict[str, Any], canonical_hits: set[str]) -> int:
     if not canonical_hits:
         return 0
@@ -278,7 +439,197 @@ def direct_topic_boost(item: dict[str, Any], canonical_hits: set[str]) -> int:
         score += 40
     if "enum" in canonical_hits and "/02-Basic-Syntax/enumerations.md" in item["path"]:
         score += 40
+    if "var" in canonical_hits and ("use let instead of var" in path_text or item.get("source_kind") == "linter"):
+        score += 45
+    if "destructuring" in canonical_hits and ("destructuring" in path_text or item.get("source_kind") == "linter"):
+        score += 45
+    if "object-literal" in canonical_hits and ("object literal" in path_text or item.get("source_kind") == "linter"):
+        score += 45
+    if "sendable-rule" in canonical_hits and ("sendable" in path_text or item.get("source_kind") == "linter"):
+        score += 40
+    if "typeof" in canonical_hits and ("typeof" in path_text or item.get("source_kind") == "linter"):
+        score += 35
+    if "delete" in canonical_hits and ("delete" in path_text or item.get("source_kind") == "linter"):
+        score += 35
+    if "in-operator" in canonical_hits and (" in " in f" {path_text} " or item.get("source_kind") == "linter"):
+        score += 35
     return score
+
+
+def source_kind_boost(item: dict[str, Any], query_profile: dict[str, Any]) -> int:
+    source_kind = item.get("source_kind", "language-guide")
+    if query_profile["syntax_restriction_like"]:
+        if source_kind == "linter":
+            return 55 + query_profile["specific_rule_hits"] * 8
+        if source_kind == "language-guide" and any(tag in item.get("domain_tags", []) for tag in ("basic-syntax", "migration")):
+            return 14
+    if query_profile["restriction_like"] and source_kind == "linter":
+        return 28
+    if source_kind == "language-guide":
+        return 6
+    return 0
+
+
+def section_kind_boost(item: dict[str, Any], query_profile: dict[str, Any]) -> int:
+    section_kind = item.get("section_kind", "guide-concept")
+    boost = 0
+    if section_kind in {"guide-rule", "migration-recipe", "linter-rule"}:
+        boost += 8
+    if section_kind == "linter-appendix":
+        boost -= 18
+    if query_profile["diagnostic_like"]:
+        if section_kind == "linter-rule":
+            boost += 14
+        if item.get("topic_key") == "sendable":
+            boost -= 10
+        if item.get("topic_key") in {"sendable-class-fields", "sendable-class"}:
+            boost += 18
+    if query_profile["needs_multi_source_evidence"] and item.get("source_kind") == "language-guide":
+        boost += 4
+    return boost
+
+
+def has_term_match(text: str, term: str) -> bool:
+    if not term:
+        return False
+    lowered_text = text.lower()
+    lowered_term = term.lower()
+    if contains_cjk(lowered_term):
+        return lowered_term in lowered_text
+    if len(lowered_term) <= 3:
+        return re.search(rf"(?<![a-z0-9_]){re.escape(lowered_term)}(?![a-z0-9_])", lowered_text) is not None
+    return re.search(rf"(?<![a-z0-9_]){re.escape(lowered_term)}(?![a-z0-9_])", lowered_text) is not None
+
+
+def contains_cjk(text: str) -> bool:
+    return any("\u4e00" <= char <= "\u9fff" for char in text)
+
+
+def is_appendix_section(item: dict[str, Any]) -> bool:
+    joined = " ".join(item.get("section_path", [])).lower()
+    return "附录" in joined or "appendix" in joined or "索引" in joined or "速查" in joined
+
+
+def choose_primary_reference(items: list[dict[str, Any]]) -> dict[str, Any]:
+    guide_items = [item for item in items if item.get("source_kind") == "language-guide"]
+    if guide_items:
+        top_guide = guide_items[0]
+        if top_guide["score"] + 15 >= items[0]["score"]:
+            return top_guide
+    return items[0]
+
+
+def choose_supporting_references(items: list[dict[str, Any]], primary: dict[str, Any]) -> list[dict[str, Any]]:
+    support: list[dict[str, Any]] = []
+    seen_sources = {primary.get("source_kind")}
+    seen_paths = {(primary["path"], tuple(primary["section_path"]))}
+    for item in items:
+        key = (item["path"], tuple(item["section_path"]))
+        if key in seen_paths:
+            continue
+        if item.get("source_kind") not in seen_sources:
+            support.append(item)
+            seen_sources.add(item.get("source_kind"))
+            seen_paths.add(key)
+            continue
+        if item.get("source_kind") == "linter" and item.get("related_examples"):
+            support.append(item)
+            seen_paths.add(key)
+        if len(support) >= 3:
+            break
+
+    if len(support) < 2:
+        for item in items:
+            key = (item["path"], tuple(item["section_path"]))
+            if key in seen_paths:
+                continue
+            support.append(item)
+            seen_paths.add(key)
+            if len(support) >= 3:
+                break
+    return support
+
+
+def supplement_supporting_references(
+    primary: dict[str, Any],
+    support: list[dict[str, Any]],
+    scored_sections: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    seen_sources = {primary.get("source_kind")}
+    seen_keys = {(primary["path"], tuple(primary["section_path"]))}
+    for item in support:
+        seen_sources.add(item.get("source_kind"))
+        seen_keys.add((item["path"], tuple(item["section_path"])))
+
+    if len(seen_sources) > 1:
+        return support
+
+    for item in scored_sections:
+        key = (item["path"], tuple(item["section_path"]))
+        if key in seen_keys:
+            continue
+        if item.get("source_kind") == primary.get("source_kind"):
+            continue
+        if not shares_topic_family(primary, item):
+            continue
+        support.append(item)
+        break
+    return support
+
+
+def shares_topic_family(left: dict[str, Any], right: dict[str, Any]) -> bool:
+    if left.get("topic_key") == right.get("topic_key"):
+        return True
+    if set(left.get("rule_tags", [])).intersection(right.get("rule_tags", [])):
+        return True
+    left_family = topic_family(left.get("topic_key", "general"))
+    right_family = topic_family(right.get("topic_key", "general"))
+    return left_family == right_family and left_family != "general"
+
+
+def topic_family(topic_key: str) -> str:
+    if topic_key.startswith("sendable"):
+        return "sendable"
+    if topic_key.startswith("object-literal"):
+        return "object-literal"
+    if topic_key.startswith("destructuring"):
+        return "destructuring"
+    if topic_key == "var":
+        return "var"
+    return topic_key.split("-", 1)[0] if topic_key else "general"
+
+
+def strip_internal_fields(item: dict[str, Any]) -> dict[str, Any]:
+    result = dict(item)
+    result.pop("score", None)
+    result.pop("heading_level", None)
+    return result
+
+
+def first_non_null(items: Any) -> Any:
+    for item in items:
+        if item:
+            return item
+    return None
+
+
+def unique(items: Any) -> list[Any]:
+    ordered: list[Any] = []
+    seen: set[Any] = set()
+    for item in items:
+        if item in seen:
+            continue
+        seen.add(item)
+        ordered.append(item)
+    return ordered
+
+
+def filter_scored_sections(scored_sections: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if not scored_sections:
+        return []
+    top_score = scored_sections[0]["score"]
+    cutoff = max(top_score - 30, int(top_score * 0.72))
+    return [item for item in scored_sections if item["score"] >= cutoff]
 
 
 def load_json(path: Path) -> Any:

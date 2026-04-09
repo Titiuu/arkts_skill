@@ -13,6 +13,9 @@ SOURCE_SKILL_ROOT = REPO_ROOT / "skills" / "arkts-skill"
 SOURCE_REFERENCES = SOURCE_SKILL_ROOT / "references"
 SOURCE_SCRIPTS = SOURCE_SKILL_ROOT / "scripts"
 GUIDE_ROOT = REPO_ROOT / "ArkTS-Language-Guide"
+LINTER_ROOT = REPO_ROOT / "linter"
+LINTER_SUMMARY = LINTER_ROOT / "ArkTS_Syntax_Knowledge_From_Linter.md"
+LINTER_EXAMPLES_ROOT = LINTER_ROOT / "examples"
 ARKTS_CLI_README = REPO_ROOT / "arkts-cli" / "README.md"
 
 RELEASE_ROOT = REPO_ROOT / "release" / "arkts-skill"
@@ -20,6 +23,8 @@ RELEASE_REFERENCES = RELEASE_ROOT / "references"
 RELEASE_SCRIPTS = RELEASE_ROOT / "scripts"
 RELEASE_DOCS_ROOT = RELEASE_ROOT / "docs"
 RELEASE_GUIDE_ROOT = RELEASE_DOCS_ROOT / "ArkTS-Language-Guide"
+RELEASE_LINTER_ROOT = RELEASE_DOCS_ROOT / "linter"
+RELEASE_LINTER_EXAMPLES_ROOT = RELEASE_LINTER_ROOT / "examples"
 
 
 def main() -> int:
@@ -43,6 +48,8 @@ def validate_inputs() -> None:
         SOURCE_REFERENCES / "cli_index.json",
         SOURCE_REFERENCES / "topic_aliases.json",
         GUIDE_ROOT,
+        LINTER_SUMMARY,
+        LINTER_EXAMPLES_ROOT,
         ARKTS_CLI_README,
     ]
     missing = [path for path in required if not path.exists()]
@@ -65,12 +72,15 @@ def prepare_release_root() -> None:
     RELEASE_REFERENCES.mkdir(parents=True, exist_ok=True)
     RELEASE_SCRIPTS.mkdir(parents=True, exist_ok=True)
     RELEASE_DOCS_ROOT.mkdir(parents=True, exist_ok=True)
+    RELEASE_LINTER_EXAMPLES_ROOT.mkdir(parents=True, exist_ok=True)
 
 
 def copy_runtime_assets() -> None:
     shutil.copy2(SOURCE_SKILL_ROOT / "SKILL.md", RELEASE_ROOT / "SKILL.md")
     shutil.copy2(SOURCE_SCRIPTS / "search_docs.py", RELEASE_SCRIPTS / "search_docs.py")
     shutil.copytree(GUIDE_ROOT, RELEASE_GUIDE_ROOT)
+    shutil.copy2(LINTER_SUMMARY, RELEASE_LINTER_ROOT / LINTER_SUMMARY.name)
+    shutil.copytree(LINTER_EXAMPLES_ROOT, RELEASE_LINTER_EXAMPLES_ROOT, dirs_exist_ok=True)
 
     for name in ("doc_index.json", "snippet_index.json", "cli_index.json", "topic_aliases.json"):
         shutil.copy2(SOURCE_REFERENCES / name, RELEASE_REFERENCES / name)
@@ -83,8 +93,16 @@ def rewrite_release_metadata() -> None:
         "python3 scripts/search_docs.py --query \"<user request>\"",
     )
     skill_text = skill_text.replace(
+        "`linter/ArkTS_Syntax_Knowledge_From_Linter.md`",
+        "`docs/linter/ArkTS_Syntax_Knowledge_From_Linter.md`",
+    )
+    skill_text = skill_text.replace(
         "The distributable package is generated under `release/arkts-skill/` and rewrites paths so the copied directory stays self-contained.",
-        "This copied package is self-contained. Open cited markdown files under `docs/ArkTS-Language-Guide/` when you need the original context.",
+        "This copied package is self-contained. Open cited markdown files under `docs/ArkTS-Language-Guide/` or `docs/linter/` when you need the original context.",
+    )
+    skill_text = skill_text.replace(
+        "- ArkTS-specific syntax constraints and boundary cases summarized from `linter/ArkTS_Syntax_Knowledge_From_Linter.md`\n",
+        "- ArkTS-specific syntax constraints and boundary cases summarized from `docs/linter/ArkTS_Syntax_Knowledge_From_Linter.md`\n",
     )
     skill_text = skill_text.replace(
         "- Source-repository command hints for checking and running pure non-UI `.ets` programs when those tools are available",
@@ -116,7 +134,7 @@ def rewrite_release_metadata() -> None:
     )
     new_workflow = (
         "2. Read the top results.\n"
-        "3. Open the cited markdown file under `docs/ArkTS-Language-Guide/` if you need exact wording or more context.\n"
+        "3. Open the cited markdown file under `docs/ArkTS-Language-Guide/` or `docs/linter/` if you need exact wording or more context.\n"
         "4. Answer using the result structure below."
     )
     skill_text = skill_text.replace(old_workflow, new_workflow)
@@ -130,7 +148,7 @@ def rewrite_release_metadata() -> None:
     )
     skill_text = skill_text.replace(
         "3. Open the cited source document if you need exact wording or more context.",
-        "3. Open the cited markdown file under `docs/ArkTS-Language-Guide/` if you need exact wording or more context.",
+        "3. Open the cited markdown file under `docs/ArkTS-Language-Guide/` or `docs/linter/` if you need exact wording or more context.",
     )
     source_validation_followups = (
         "## Validation follow-ups\n\n"
@@ -160,6 +178,7 @@ def rewrite_release_metadata() -> None:
     doc_index = load_json(RELEASE_REFERENCES / "doc_index.json")
     for entry in doc_index:
         entry["path"] = prefix_docs_path(entry["path"])
+        entry["related_examples"] = [prefix_docs_path(path) for path in entry.get("related_examples", [])]
     write_json(RELEASE_REFERENCES / "doc_index.json", doc_index)
 
     snippet_index = load_json(RELEASE_REFERENCES / "snippet_index.json")
@@ -183,6 +202,7 @@ def write_release_readme() -> None:
             "- `scripts/search_docs.py`: local retrieval entry point",
             "- `references/*.json`: generated retrieval indexes",
             "- `docs/ArkTS-Language-Guide/`: cited source markdown used for follow-up reading",
+            "- `docs/linter/`: linter-derived ArkTS restriction summary and minimal `.ets` examples",
             "",
             "It intentionally does not contain repository-only development assets such as `temp/`, `reference/`, or the source-side index builder.",
             "",
@@ -200,7 +220,7 @@ def write_release_readme() -> None:
             "python3 tools/release_arkts_skill.py",
             "```",
             "",
-            f"This release currently includes {len(unique_docs)} markdown source files under `docs/ArkTS-Language-Guide/`.",
+            f"This release currently includes {len(unique_docs)} indexed source files across `docs/ArkTS-Language-Guide/` and `docs/linter/`.",
             "",
         ]
     )

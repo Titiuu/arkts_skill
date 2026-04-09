@@ -1,6 +1,6 @@
 ---
 name: arkts-skill
-description: Retrieve grounded ArkTS language-guide references for pure non-UI ArkTS work. Use this skill whenever the user is writing, reviewing, testing, validating, running, or debugging ArkTS code and the answer should be backed by the repository's `ArkTS-Language-Guide/` docs instead of model memory. This skill is especially useful for syntax rules, common-library usage, runnable example lookup, snippet validation context, and figuring out which official section to trust before suggesting code or fixes.
+description: Retrieve grounded ArkTS references for pure non-UI ArkTS work. Use this skill whenever the user is writing, reviewing, testing, validating, running, or debugging ArkTS code and the answer should be backed by repository sources such as `ArkTS-Language-Guide/` and the linter-derived `linter/ArkTS_Syntax_Knowledge_From_Linter.md` instead of model memory. This skill is especially useful for syntax rules, ArkTS-specific restrictions, common-library usage, runnable example lookup, snippet validation context, and figuring out which repository section to trust before suggesting code or fixes.
 ---
 
 # ArkTS Retrieval Skill
@@ -14,6 +14,7 @@ In the source repository, this skill lives under `skills/arkts-skill/`. The dist
 ## What this skill covers
 
 - Pure non-UI ArkTS syntax and language rules from `ArkTS-Language-Guide/02-Basic-Syntax`
+- ArkTS-specific syntax constraints and boundary cases summarized from `linter/ArkTS_Syntax_Knowledge_From_Linter.md`
 - Common-library usage from `ArkTS-Language-Guide/03-Common-Library`
 - Concurrency, runtime, toolchain, migration, and related language-guide sections when the query clearly points there
 - Snippet-level validation metadata derived from the repository's snippet framework
@@ -21,16 +22,19 @@ In the source repository, this skill lives under `skills/arkts-skill/`. The dist
 
 ## Required behavior
 
-1. Ground the answer in the local language guide, not in vague prior knowledge.
-2. Prefer pure non-UI and validation-backed references when multiple sections could fit.
-3. Return concise, useful citations by default:
+1. Ground the answer in local repository sources, not in vague prior knowledge.
+2. Treat `ArkTS-Language-Guide/` as the primary source for normative explanations and `linter/ArkTS_Syntax_Knowledge_From_Linter.md` as implementation-derived evidence for ArkTS-specific restrictions and edge cases.
+3. Prefer pure non-UI and validation-backed references when multiple sections could fit.
+4. When a result comes from the linter summary, say that clearly instead of presenting it as official spec text.
+5. If the task mentions testing, validation, running, or debugging, add command hints as optional next steps rather than automatically executing them.
+6. If the first retrieval pass is weak, broaden to neighboring sections or adjacent categories before answering.
+7. If you still cannot find a grounded reference, say that clearly and name the searches you attempted.
+8. Return concise, useful citations by default:
    - file path
    - section path
+   - source kind
    - short summary
    - why the section matched
-4. If the task mentions testing, validation, running, or debugging, add command hints as optional next steps rather than automatically executing them.
-5. If the first retrieval pass is weak, broaden to neighboring sections or adjacent categories before answering.
-6. If you still cannot find a grounded reference, say that clearly and name the searches you attempted.
 
 ## Retrieval workflow
 
@@ -44,13 +48,17 @@ python3 skills/arkts-skill/scripts/search_docs.py --query "<user request>"
 3. Open the cited source document if you need exact wording or more context.
 4. Answer using the result structure below.
 
+Prefer `grouped_results` when it is present. Treat `results` as the raw flat candidate list kept for compatibility and debugging.
+
 ## Result structure
 
 Use this format unless the user wants something else:
 
 ```markdown
+- Topic: <topic label>
 - Reference: <path>
 - Section: <section path>
+- Source: <official-guide | linter-summary>
 - Why it matches: <one sentence>
 - Guidance: <one or two sentences grounded in the doc>
 - Next step: <optional command hint>
@@ -61,6 +69,8 @@ Use this format unless the user wants something else:
 Expand further when:
 
 - the top result is from `04-Concurrency`, `05-Runtime`, or `07-Compilation-Toolchain` but the user question is still ambiguous
+- the top result is from `linter/ArkTS_Syntax_Knowledge_From_Linter.md` and you still need an official guide section for broader context
+- `grouped_results` mixes only one source kind and the question looks restriction-heavy or diagnostic
 - the result has `verification_level = doc_only`
 - the user needs runnable or compile-checkable examples
 - multiple syntax rules interact, such as classes plus generics, or enums plus control flow
@@ -85,6 +95,11 @@ This skill relies on:
 - `references/snippet_index.json`
 - `references/cli_index.json`
 - `references/topic_aliases.json`
+
+The indexed repository sources are:
+
+- `ArkTS-Language-Guide/**/*.md`
+- `linter/ArkTS_Syntax_Knowledge_From_Linter.md`
 
 If those files are stale after document edits, regenerate them and refresh the distributable package with:
 

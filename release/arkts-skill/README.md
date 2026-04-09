@@ -8,6 +8,7 @@ It contains:
 - `scripts/search_docs.py`: local retrieval entry point
 - `references/*.json`: generated retrieval indexes
 - `docs/ArkTS-Language-Guide/`: cited source markdown used for follow-up reading
+- `docs/linter/`: linter-derived ArkTS restriction summary and minimal `.ets` examples
 
 It intentionally does not contain repository-only development assets such as `temp/`, `reference/`, or the source-side index builder.
 
@@ -25,4 +26,4 @@ Regenerate this directory from the source repository root with:
 python3 tools/release_arkts_skill.py
 ```
 
-This release currently includes 114 markdown source files under `docs/ArkTS-Language-Guide/`.
+This release currently includes 115 indexed source files across `docs/ArkTS-Language-Guide/` and `docs/linter/`.

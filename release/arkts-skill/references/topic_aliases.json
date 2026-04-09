@@ -109,5 +109,62 @@
     "diagnostic",
     "diagnostics",
     "error message"
+  ],
+  "linter": [
+    "lint",
+    "rule",
+    "rules",
+    "constraint",
+    "constraints",
+    "限制",
+    "约束",
+    "规则"
+  ],
+  "var": [
+    "let instead of var",
+    "arkts-no-var",
+    "禁止 var",
+    "不能用 var",
+    "var 声明"
+  ],
+  "destructuring": [
+    "destructuring declaration",
+    "destructuring",
+    "arkts-no-destruct-decls",
+    "解构",
+    "解构声明",
+    "解构赋值"
+  ],
+  "object-literal": [
+    "object literal",
+    "arkts-no-untyped-obj-literals",
+    "arkts-no-obj-literals-as-types",
+    "对象字面量",
+    "无上下文对象字面量"
+  ],
+  "sendable-rule": [
+    "sendable constraint",
+    "sendable rule",
+    "共享约束",
+    "并发约束",
+    "sendable 字段"
+  ],
+  "typeof": [
+    "type query",
+    "typeof expression",
+    "forbid_type_query",
+    "type query fail",
+    "typeof"
+  ],
+  "delete": [
+    "forbid_delete",
+    "delete operator",
+    "delete 表达式",
+    "delete 操作符"
+  ],
+  "in-operator": [
+    "forbid_in",
+    "in operator",
+    "in 表达式"
   ]
 }
