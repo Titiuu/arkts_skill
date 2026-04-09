@@ -139,3 +139,13 @@ python3 release/arkts-skill/scripts/search_docs.py --query "how to diagnose send
 
 - [SKILL_DESIGN_GUIDE_zh.md](./SKILL_DESIGN_GUIDE_zh.md)：面向新手的 skill 技术说明
 - [skills/arkts-skill/SKILL.md](./skills/arkts-skill/SKILL.md)：source skill 的行为契约
+
+## Skill 维护要求
+
+对于会影响 skill、本地检索行为、索引或配套文档的改动，提交 PR 前需要先使用 ArkTS benchmark 做验证：
+
+- benchmark 仓库：<https://gitcode.com/anxuesm/arkts_benchmark>
+- 提交 PR 前必须先跑 benchmark
+- PR 中的改动不应导致 benchmark 结果低于改动前基线
+
+如果某次改动出于明确目的需要在 benchmark 表现和其他仓库目标之间做取舍，需要在 PR 描述中说明原因，并附上实际测量结果。

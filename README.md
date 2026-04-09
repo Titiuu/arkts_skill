@@ -136,3 +136,13 @@ Both commands return:
 - [README_zh.md](./README_zh.md): Chinese repository overview
 - [SKILL_DESIGN_GUIDE_zh.md](./SKILL_DESIGN_GUIDE_zh.md): detailed Chinese technical onboarding guide for this skill
 - [skills/arkts-skill/SKILL.md](./skills/arkts-skill/SKILL.md): retrieval behavior contract used by the source skill
+
+## Skill Maintenance Requirement
+
+Changes that affect the skill, retrieval behavior, indexes, or supporting documentation should be validated against the ArkTS benchmark before opening a PR:
+
+- benchmark repository: <https://gitcode.com/anxuesm/arkts_benchmark>
+- run the benchmark before submitting a PR
+- PR changes should not reduce the benchmark result compared with the pre-change baseline
+
+If a change intentionally trades benchmark performance for another repository goal, document that tradeoff and the measured result in the PR description.
