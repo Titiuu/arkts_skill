@@ -11,6 +11,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 GUIDE_ROOT = REPO_ROOT / "ArkTS-Language-Guide"
+API_REFERENCE_ROOT = REPO_ROOT / "ArkTS-API-Reference"
 LINTER_ROOT = REPO_ROOT / "linter"
 LINTER_SUMMARY = LINTER_ROOT / "ArkTS_Syntax_Knowledge_From_Linter.md"
 LINTER_EXAMPLES_ROOT = LINTER_ROOT / "examples"
@@ -88,8 +89,11 @@ TOPIC_ALIASES = {
     "error-handling": ["throw", "try catch", "error", "exception"],
     "json": ["json parse", "json stringify"],
     "xml": ["xml parsing", "xml generation", "xml conversion"],
+    "buffer": ["arraybuffer", "fastbuffer", "uint8array"],
+    "collections": ["@arkts.collections", "array", "map", "set", "typedarray", "bitvector"],
     "taskpool": ["task pool", "taskgroup", "task group"],
     "worker": ["workers", "mainthread", "main thread", "postmessage"],
+    "api-reference": ["@kit.arkts", "@ohos", "导入模块", "参数", "返回值", "错误码", "系统能力"],
     "sendable": ["@sendable", "sendable object", "sendable class"],
     "runtime": ["dynamic import", "lazy import", "module side effects", "native module"],
     "toolchain": ["es2abc", "abc", "bytecode", "obfuscation", "arkoptions"],
@@ -157,6 +161,7 @@ def main() -> int:
     snippet_index = build_snippet_index()
     doc_index = build_doc_index(snippet_index)
     doc_index.extend(build_linter_index())
+    doc_index.extend(build_api_reference_index())
     cli_index = build_cli_index()
 
     write_json(REFERENCE_ROOT / "snippet_index.json", snippet_index)
@@ -307,6 +312,51 @@ def build_linter_index() -> list[dict[str, Any]]:
     return records
 
 
+def build_api_reference_index() -> list[dict[str, Any]]:
+    if not API_REFERENCE_ROOT.exists():
+        return []
+
+    records: list[dict[str, Any]] = []
+    for path in sorted(API_REFERENCE_ROOT.rglob("*.md")):
+        relative_path = path.relative_to(REPO_ROOT).as_posix()
+        sections = extract_sections(path)
+        has_typescript_snippet = "```ts" in path.read_text(encoding="utf-8").lower()
+        for index, section in enumerate(sections):
+            keywords = unique(build_section_keywords(section) + extract_api_identifiers(section["body"]))[:100]
+            domain_tags = unique(
+                ["api-reference", "api-usage", "common-library"]
+                + infer_domain_tags(relative_path, section, keywords)
+                + infer_api_domain_tags(relative_path, section, keywords)
+            )
+            records.append(
+                {
+                    "id": f"{relative_path}#section-{index}",
+                    "path": relative_path,
+                    "title": path.stem,
+                    "section_path": section["section_path"],
+                    "heading_level": section["heading_level"],
+                    "content_summary": summarize_section(section["body"]),
+                    "keywords": keywords,
+                    "capabilities": sorted(
+                        set(infer_capabilities(section, ["authoring", "review", "api-usage", "debugging"]))
+                    ),
+                    "domain_tags": domain_tags,
+                    "non_ui_relevance": infer_api_non_ui_relevance(relative_path, section),
+                    "verification_level": "not_for_arkts_cli",
+                    "has_typescript_snippet": has_typescript_snippet or section["has_typescript_snippet"],
+                    "source_kind": "api-reference",
+                    "source_label": "openharmony-arkts-api",
+                    "evidence_strength": "primary",
+                    "related_examples": [],
+                    "rule_tags": extract_rule_tags(relative_path, section, keywords),
+                    "section_kind": infer_section_kind(relative_path, section),
+                    "topic_key": infer_topic_key(relative_path, section, keywords),
+                    "topic_label": infer_topic_label(relative_path, section, keywords),
+                }
+            )
+    return records
+
+
 def extract_sections(path: Path) -> list[dict[str, Any]]:
     lines = path.read_text(encoding="utf-8").splitlines()
     sections: list[dict[str, Any]] = []
@@ -391,6 +441,10 @@ def infer_capabilities(section: dict[str, Any], defaults: list[str]) -> list[str
 
 def infer_domain_tags(relative_path: str, section: dict[str, Any], keywords: list[str]) -> list[str]:
     tags: list[str] = []
+    if relative_path.startswith("ArkTS-API-Reference/"):
+        tags.append("api-reference")
+        tags.append("api-usage")
+        tags.append("common-library")
     if "basic-syntax" in relative_path.lower():
         tags.append("pure-non-ui")
     if relative_path.startswith("linter/"):
@@ -413,6 +467,22 @@ def infer_domain_tags(relative_path: str, section: dict[str, Any], keywords: lis
     return tags
 
 
+def infer_api_domain_tags(relative_path: str, section: dict[str, Any], keywords: list[str]) -> list[str]:
+    text = f"{relative_path} {' '.join(section['section_path'])} {section['body']}".lower()
+    tags: list[str] = []
+    if any(word in text for word in ("collections", "array", "map", "set", "typedarray", "bitvector")):
+        tags.append("collections")
+    if any(word in text for word in ("json", "xml", "buffer", "uri", "url", "stream")):
+        tags.append("data-processing")
+    if any(word in text for word in ("worker", "taskpool", "sendable", "locks", "ason")):
+        tags.append("concurrency")
+    if "errorcode" in text or "错误码" in text:
+        tags.append("error-codes")
+    if "@kit.arkts" in text or "@ohos" in text or "导入模块" in text:
+        tags.append("module-import")
+    return tags
+
+
 def infer_non_ui_relevance(relative_path: str, section: dict[str, Any], default_level: str) -> str:
     text = (relative_path + " " + section["body"]).lower()
     if "@kit." in text or "ui main thread" in text or "ability" in text:
@@ -420,6 +490,15 @@ def infer_non_ui_relevance(relative_path: str, section: dict[str, Any], default_
     if "taskpool" in text or "worker" in text or "json" in text or "xml" in text:
         return "medium" if default_level == "high" else default_level
     return default_level
+
+
+def infer_api_non_ui_relevance(relative_path: str, section: dict[str, Any]) -> str:
+    text = f"{relative_path} {section['body']}".lower()
+    if "ui" in text or "ability" in text or "stage模型" in text:
+        return "low"
+    if any(word in text for word in ("worker", "taskpool", "json", "xml", "buffer", "collections")):
+        return "medium"
+    return "medium"
 
 
 def infer_file_verification_level(relative_path: str, file_snippets: list[dict[str, Any]], has_typescript_snippet: bool) -> str:
@@ -504,6 +583,19 @@ def extract_code_symbols(code: str) -> list[str]:
     return unique(match.group(1) for match in pattern.finditer(code))
 
 
+def extract_api_identifiers(text: str) -> list[str]:
+    identifiers = re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?\b", text)
+    terms: list[str] = []
+    for identifier in identifiers:
+        lowered = identifier.lower()
+        if len(lowered) < 3 or lowered in STOPWORDS:
+            continue
+        terms.append(lowered)
+        if "." in lowered:
+            terms.extend(part for part in lowered.split(".") if len(part) >= 3)
+    return unique(terms)
+
+
 def tokens_from_text(text: str) -> list[str]:
     lowered = re.sub(r"<!--.*?-->", " ", text, flags=re.S).lower().replace("/", " ").replace(".", " ")
     return [token for token in TOKEN_RE.findall(lowered) if token not in STOPWORDS]
@@ -544,6 +636,12 @@ def extract_rule_tags(relative_path: str, section: dict[str, Any], keywords: lis
 
 def infer_section_kind(relative_path: str, section: dict[str, Any]) -> str:
     joined = " ".join(section["section_path"]).lower()
+    if relative_path.startswith("ArkTS-API-Reference/"):
+        if "errorcode" in relative_path.lower() or "错误码" in joined:
+            return "api-error-code"
+        if any(name in joined for name in ("constructor", "属性", "方法", "常量", "函数")):
+            return "api-member"
+        return "api-reference"
     if relative_path.startswith("linter/"):
         if "附录" in joined or "appendix" in joined or "索引" in joined or "速查" in joined:
             return "linter-appendix"
@@ -564,6 +662,8 @@ def infer_topic_key(relative_path: str, section: dict[str, Any], keywords: list[
 
     path_text = f"{relative_path} {' '.join(section['section_path'])}".lower()
     keyword_set = set(keywords)
+    if relative_path.startswith("ArkTS-API-Reference/"):
+        return infer_api_topic_key(relative_path, section, keyword_set)
     if "sendable" in keyword_set and "field" in keyword_set:
         return "sendable-class-fields"
     if "sendable" in keyword_set and "class" in keyword_set:
@@ -592,6 +692,8 @@ def infer_topic_label(relative_path: str, section: dict[str, Any], keywords: lis
             return topic_info[1]
 
     topic_key = infer_topic_key(relative_path, section, keywords)
+    if relative_path.startswith("ArkTS-API-Reference/"):
+        return section["section_path"][-1] if section["section_path"] else topic_key
     if topic_key == "sendable-class-fields":
         return "Sendable Class Fields"
     if topic_key == "sendable-class":
@@ -599,6 +701,30 @@ def infer_topic_label(relative_path: str, section: dict[str, Any], keywords: lis
     if topic_key == "sendable":
         return "Sendable"
     return section["section_path"][-1] if section["section_path"] else topic_key
+
+
+def infer_api_topic_key(relative_path: str, section: dict[str, Any], keyword_set: set[str]) -> str:
+    path_text = f"{relative_path} {' '.join(section['section_path'])}".lower()
+    for topic in (
+        "json",
+        "xml",
+        "worker",
+        "taskpool",
+        "collections",
+        "buffer",
+        "util",
+        "process",
+        "uri",
+        "url",
+        "stream",
+        "decimal",
+        "locks",
+        "ason",
+        "errorcode",
+    ):
+        if topic in path_text or topic in keyword_set:
+            return topic
+    return slugify_topic(Path(relative_path).stem)
 
 
 def slugify_topic(text: str) -> str:

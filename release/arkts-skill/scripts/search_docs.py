@@ -30,6 +30,28 @@ INTENT_HINTS = {
     "api-usage": ["api", "library", "json", "xml", "buffer", "container"],
 }
 
+API_REFERENCE_HINTS = (
+    "@kit.arkts",
+    "@ohos",
+    "api version",
+    "constructor",
+    "collections",
+    "json.parse",
+    "json.stringify",
+    "worker.",
+    "taskpool",
+    "buffer",
+    "fastbuffer",
+    "arraybuffer",
+    "uint8array",
+    "导入模块",
+    "参数",
+    "返回值",
+    "错误码",
+    "系统能力",
+    "原子化服务api",
+)
+
 DIAGNOSTIC_HINTS = (
     "error",
     "errors",
@@ -77,6 +99,7 @@ PRIORITY_BUCKET = {
 SOURCE_KIND_BONUS = {
     "language-guide": 8,
     "linter": 4,
+    "api-reference": 6,
 }
 
 VERIFICATION_BONUS = {
@@ -89,6 +112,8 @@ VERIFICATION_BONUS = {
 DOMAIN_PREFERENCE = {
     "basic-syntax": 12,
     "common-library": 10,
+    "api-reference": 8,
+    "api-usage": 8,
     "concurrency": 3,
     "runtime": 1,
     "toolchain": 2,
@@ -193,6 +218,7 @@ def score_sections(
         score += SOURCE_KIND_BONUS.get(item.get("source_kind", "language-guide"), 0)
         score += direct_topic_boost(item, canonical_hits)
         score += source_kind_boost(item, query_profile)
+        score += api_reference_boost(item, lowered, terms, query_profile)
         if any(name in lowered for name in ("worker", "taskpool", "sendable", "runtime", "bytecode", "es2abc")):
             for tag in item.get("domain_tags", []):
                 score += DOMAIN_PREFERENCE.get(tag, 0)
@@ -245,7 +271,9 @@ def score_sections(
                 "evidence_strength": item.get("evidence_strength", "primary"),
                 "related_examples": item.get("related_examples", []),
                 "related_snippet_case_ids": [case["caseId"] for case in related_cases[:3]],
-                "next_command_hint": command_hint(intent, item["verification_level"]),
+                "next_command_hint": None
+                if item.get("source_kind") == "api-reference"
+                else command_hint(intent, item["verification_level"]),
                 "topic_key": item.get("topic_key", "general"),
                 "topic_label": item.get("topic_label", "General"),
                 "rule_tags": item.get("rule_tags", []),
@@ -393,6 +421,11 @@ def build_query_profile(
     restriction_like = any(hint in lowered for hint in RESTRICTION_HINTS)
     diagnostic_like = any(hint in lowered for hint in DIAGNOSTIC_HINTS)
     comparison_like = any(hint in lowered for hint in ("difference", "differences", "compare", "comparison", "vs"))
+    api_reference_like = bool(
+        any(hint in lowered for hint in API_REFERENCE_HINTS)
+        or re.search(r"\b\d{6,8}\b", lowered)
+        or any(hit in canonical_hits for hit in ("json", "xml", "worker", "taskpool", "collections", "buffer"))
+    )
     syntax_like = bool(
         restriction_like
         or canonical_hits.intersection({"var", "destructuring", "object-literal", "sendable-rule", "typeof", "delete", "in-operator"})
@@ -405,6 +438,7 @@ def build_query_profile(
         "restriction_like": restriction_like,
         "diagnostic_like": diagnostic_like,
         "comparison_like": comparison_like,
+        "api_reference_like": api_reference_like,
         "syntax_restriction_like": syntax_like,
         "specific_rule_hits": specific_rule_hits,
         "needs_multi_source_evidence": restriction_like or diagnostic_like,
@@ -425,8 +459,12 @@ def direct_topic_boost(item: dict[str, Any], canonical_hits: set[str]) -> int:
 
     if "json" in canonical_hits and "/03-Common-Library/arkts-json.md" in item["path"]:
         score += 60
+    if "json" in canonical_hits and item.get("source_kind") == "api-reference" and "json" in path_text:
+        score += 70
     if "xml" in canonical_hits and "/03-Common-Library/xml" in item["path"]:
         score += 45
+    if "xml" in canonical_hits and item.get("source_kind") == "api-reference" and "xml" in path_text:
+        score += 60
     if "taskpool" in canonical_hits and "taskpool" in path_text:
         score += 60
     if "worker" in canonical_hits and "worker" in path_text:
@@ -458,6 +496,11 @@ def direct_topic_boost(item: dict[str, Any], canonical_hits: set[str]) -> int:
 
 def source_kind_boost(item: dict[str, Any], query_profile: dict[str, Any]) -> int:
     source_kind = item.get("source_kind", "language-guide")
+    if query_profile["api_reference_like"]:
+        if source_kind == "api-reference":
+            return 42
+        if source_kind == "language-guide":
+            return 4
     if query_profile["syntax_restriction_like"]:
         if source_kind == "linter":
             return 55 + query_profile["specific_rule_hits"] * 8
@@ -470,11 +513,69 @@ def source_kind_boost(item: dict[str, Any], query_profile: dict[str, Any]) -> in
     return 0
 
 
+def api_reference_boost(
+    item: dict[str, Any],
+    lowered_query: str,
+    terms: set[str],
+    query_profile: dict[str, Any],
+) -> int:
+    if item.get("source_kind") != "api-reference":
+        return 0
+
+    path_text = f"{item['path']} {' '.join(item['section_path'])}".lower()
+    score = 0
+    if query_profile["api_reference_like"]:
+        score += 28
+    api_terms = {
+        "json",
+        "xml",
+        "worker",
+        "taskpool",
+        "collections",
+        "map",
+        "set",
+        "array",
+        "buffer",
+        "util",
+        "process",
+        "uri",
+        "url",
+        "stream",
+        "decimal",
+        "locks",
+        "ason",
+    }
+    matches = [term for term in terms.intersection(api_terms) if term in path_text]
+    if matches:
+        score += 18 + len(matches) * 5
+    if re.search(r"\b\d{6,8}\b", lowered_query) and (
+        "errorcode" in path_text or "错误码" in " ".join(item.get("section_path", []))
+    ):
+        score += 35
+    if any(hint in lowered_query for hint in ("参数", "返回值", "导入模块", "系统能力", "api version")):
+        score += 16
+    if "collections.map" in lowered_query and "collections-map.md" in path_text:
+        score += 90
+    if "collections.set" in lowered_query and "collections-set.md" in path_text:
+        score += 90
+    if "threadworker" in lowered_query and "threadworker" in path_text:
+        score += 40
+    if "onallerrors" in lowered_query and "onallerrors" in item.get("keywords", []):
+        score += 80
+    leaf = item.get("section_path", [""])[-1].lower()
+    for term in terms:
+        if term and has_term_match(leaf, term):
+            score += 45 if term in lowered_query else 5
+    return score
+
+
 def section_kind_boost(item: dict[str, Any], query_profile: dict[str, Any]) -> int:
     section_kind = item.get("section_kind", "guide-concept")
     boost = 0
     if section_kind in {"guide-rule", "migration-recipe", "linter-rule"}:
         boost += 8
+    if section_kind in {"api-reference", "api-member", "api-error-code"} and query_profile["api_reference_like"]:
+        boost += 16
     if section_kind == "linter-appendix":
         boost -= 18
     if query_profile["diagnostic_like"]:
@@ -511,6 +612,11 @@ def is_appendix_section(item: dict[str, Any]) -> bool:
 
 
 def choose_primary_reference(items: list[dict[str, Any]]) -> dict[str, Any]:
+    api_items = [item for item in items if item.get("source_kind") == "api-reference"]
+    if api_items:
+        top_api = api_items[0]
+        if top_api["score"] + 10 >= items[0]["score"]:
+            return top_api
     guide_items = [item for item in items if item.get("source_kind") == "language-guide"]
     if guide_items:
         top_guide = guide_items[0]
