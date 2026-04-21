@@ -8,7 +8,7 @@
 - 一次检索请求是如何变成“可追溯回答”的
 - `release/arkts-skill/` 为什么存在，以及它和 source skill 的关系
 
-如果你还没看过仓库概览，建议先读 [README_zh.md](/home/liuqian/workspace/gitcode/arkts_skill/README_zh.md)。
+如果你还没看过仓库概览，建议先读 [README_zh.md](README_zh.md)。
 
 ## 这份文档适合谁
 
@@ -28,8 +28,8 @@
 
 知识源层提供 skill 最终引用的内容，主要包括：
 
-- [ArkTS-Language-Guide](/home/liuqian/workspace/gitcode/arkts_skill/ArkTS-Language-Guide)
-- [linter](/home/liuqian/workspace/gitcode/arkts_skill/linter)
+- [ArkTS-Language-Guide](ArkTS-Language-Guide)
+- [linter](linter)
 
 其中：
 
@@ -47,7 +47,7 @@
 
 主要部件包括：
 
-- [arkts-cli](/home/liuqian/workspace/gitcode/arkts_skill/arkts-cli)
+- [arkts-cli](arkts-cli)
 - `tools/snippets_cli.py`
 - `temp/snippet-runs/...` 下的 snippet 运行结果
 
@@ -57,8 +57,8 @@
 
 检索层就是本仓库里的 skill 设计核心，主要位于：
 
-- [skills/arkts-skill](/home/liuqian/workspace/gitcode/arkts_skill/skills/arkts-skill)
-- [release/arkts-skill](/home/liuqian/workspace/gitcode/arkts_skill/release/arkts-skill)
+- [skills/arkts-skill](skills/arkts-skill)
+- [release/arkts-skill](release/arkts-skill)
 
 这一层做的事情不是“生成 ArkTS 代码”，而是：
 
@@ -72,7 +72,7 @@
 
 在这个仓库里，skill 是下面几部分的组合：
 
-- [SKILL.md](/home/liuqian/workspace/gitcode/arkts_skill/skills/arkts-skill/SKILL.md)
+- [SKILL.md](skills/arkts-skill/SKILL.md)
 - `references/*.json`
 - `scripts/search_docs.py`
 - `scripts/build_index.py`
@@ -92,7 +92,7 @@
 
 source skill 就是仓库里的开发态版本：
 
-- [skills/arkts-skill](/home/liuqian/workspace/gitcode/arkts_skill/skills/arkts-skill)
+- [skills/arkts-skill](skills/arkts-skill)
 
 它面向仓库维护和迭代，特点是：
 
@@ -104,7 +104,7 @@ source skill 就是仓库里的开发态版本：
 
 release skill 是从 source skill 生成出来的分发版本：
 
-- [release/arkts-skill](/home/liuqian/workspace/gitcode/arkts_skill/release/arkts-skill)
+- [release/arkts-skill](release/arkts-skill)
 
 它不是第二套实现，而是 source skill 的“可分发拷贝”。它的特点是：
 
@@ -148,7 +148,7 @@ release skill 是从 source skill 生成出来的分发版本：
 
 索引生成入口是：
 
-- [skills/arkts-skill/scripts/build_index.py](/home/liuqian/workspace/gitcode/arkts_skill/skills/arkts-skill/scripts/build_index.py)
+- [skills/arkts-skill/scripts/build_index.py](skills/arkts-skill/scripts/build_index.py)
 
 它会把 source 仓库里的知识和验证信息编译成几份 JSON 文件。
 
@@ -222,7 +222,7 @@ release skill 是从 source skill 生成出来的分发版本：
 
 检索入口是：
 
-- [skills/arkts-skill/scripts/search_docs.py](/home/liuqian/workspace/gitcode/arkts_skill/skills/arkts-skill/scripts/search_docs.py)
+- [skills/arkts-skill/scripts/search_docs.py](skills/arkts-skill/scripts/search_docs.py)
 
 可以把一次请求理解成下面几步。
 
@@ -319,7 +319,7 @@ release skill 会关闭这类外部命令提示。
 
 release 包的生成逻辑在：
 
-- [tools/release_arkts_skill.py](/home/liuqian/workspace/gitcode/arkts_skill/tools/release_arkts_skill.py)
+- [tools/release_arkts_skill.py](tools/release_arkts_skill.py)
 
 它存在的原因是：source skill 适合开发，release skill 适合分发。
 
@@ -418,11 +418,11 @@ python3 release/arkts-skill/scripts/search_docs.py --query "how to diagnose send
 
 如果你打算真正维护这个 skill，建议按下面顺序读：
 
-1. [README_zh.md](/home/liuqian/workspace/gitcode/arkts_skill/README_zh.md)
-2. [skills/arkts-skill/SKILL.md](/home/liuqian/workspace/gitcode/arkts_skill/skills/arkts-skill/SKILL.md)
-3. [skills/arkts-skill/scripts/build_index.py](/home/liuqian/workspace/gitcode/arkts_skill/skills/arkts-skill/scripts/build_index.py)
-4. [skills/arkts-skill/scripts/search_docs.py](/home/liuqian/workspace/gitcode/arkts_skill/skills/arkts-skill/scripts/search_docs.py)
-5. [tools/release_arkts_skill.py](/home/liuqian/workspace/gitcode/arkts_skill/tools/release_arkts_skill.py)
+1. [README_zh.md](README_zh.md)
+2. [skills/arkts-skill/SKILL.md](skills/arkts-skill/SKILL.md)
+3. [skills/arkts-skill/scripts/build_index.py](skills/arkts-skill/scripts/build_index.py)
+4. [skills/arkts-skill/scripts/search_docs.py](skills/arkts-skill/scripts/search_docs.py)
+5. [tools/release_arkts_skill.py](tools/release_arkts_skill.py)
 
 这样读的好处是：
 
