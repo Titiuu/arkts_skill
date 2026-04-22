@@ -9,6 +9,8 @@ Use this skill to find real ArkTS documentation quickly and return traceable ref
 
 This skill is for retrieval. It does not default to running `arkts-cli` or `tools/snippets_cli.py`. In the source repository, it may suggest those commands as optional follow-ups when validation or execution would help. In copied release packages, do not suggest commands that depend on files outside the package.
 
+When the user needs a quick ArkTS syntax check in the source repository, prefer the local `linter-cli` first. It is intended for fast syntax validation and should be suggested before heavier snippet-framework or execution commands when the user is only asking whether code is syntactically valid.
+
 In the source repository, this skill lives under `skills/arkts-skill/`. The distributable package is generated under `release/arkts-skill/` and rewrites paths so the copied directory stays self-contained.
 
 ## What this skill covers
@@ -81,9 +83,19 @@ Expand further when:
 
 Only in the source repository, when validation is relevant, suggest one of these commands:
 
+For quick syntax checks, prefer `linter-cli`:
+
+```bash
+cd linter-cli && node ./bin/linter-cli.js --input /abs/path/example.ets
+```
+
+For pure non-UI execution checks, use `arkts-cli`:
+
 ```bash
 cd arkts-cli && node ./bin/arkts-cli.js --input /abs/path/example.ets --out-dir /abs/path/out --run
 ```
+
+For language-guide snippet validation, use the snippet framework:
 
 ```bash
 python3 ./tools/snippets_cli.py test --scope 02-Basic-Syntax --file advanced-operators.md
