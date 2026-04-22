@@ -1,6 +1,6 @@
 ---
 name: arkts-skill
-description: Retrieve grounded ArkTS references for pure non-UI ArkTS work and ArkTS API usage. Use this skill whenever the user is writing, reviewing, testing, validating, running, or debugging ArkTS code and the answer should be backed by repository sources such as `ArkTS-Language-Guide/`, `ArkTS-API-Reference/`, and the linter-derived `linter/ArkTS_Syntax_Knowledge_From_Linter.md` instead of model memory. This skill is especially useful for syntax rules, ArkTS-specific restrictions, API/module/member lookup, common-library usage, runnable example lookup, snippet validation context, and figuring out which repository section to trust before suggesting code or fixes.
+description: Retrieve grounded ArkTS references for pure non-UI ArkTS work and ArkTS API usage. Use this skill whenever the user is writing, reviewing, testing, validating, running, or debugging ArkTS code and the answer should be backed by repository sources such as `ArkTS-Language-Guide/`, `ArkTS-API-Reference/`, `ArkTS_1_1_Rules_For_Agent.md`, and the linter-derived `linter/ArkTS_Syntax_Knowledge_From_Linter.md` instead of model memory. This skill is especially useful for syntax rules, ArkTS-specific restrictions, API/module/member lookup, common-library usage, runnable example lookup, snippet validation context, and figuring out which repository section to trust before suggesting code or fixes.
 ---
 
 # ArkTS Retrieval Skill
@@ -16,6 +16,7 @@ In the source repository, this skill lives under `skills/arkts-skill/`. The dist
 ## What this skill covers
 
 - Pure non-UI ArkTS syntax and language rules from `ArkTS-Language-Guide/02-Basic-Syntax`
+- Direct ArkTS 1.1 language constraint rules from `ArkTS_1_1_Rules_For_Agent.md`
 - ArkTS-specific syntax constraints and boundary cases summarized from `linter/ArkTS_Syntax_Knowledge_From_Linter.md`
 - Common-library usage from `ArkTS-Language-Guide/03-Common-Library`
 - OpenHarmony ArkTS API reference material from `ArkTS-API-Reference/`, including imports, parameters, return values, API versions, system capabilities, and error codes
@@ -26,7 +27,7 @@ In the source repository, this skill lives under `skills/arkts-skill/`. The dist
 ## Required behavior
 
 1. Ground the answer in local repository sources, not in vague prior knowledge.
-2. Treat `ArkTS-Language-Guide/` as the primary source for normative language explanations, `ArkTS-API-Reference/` as the primary source for API/module/member details, and `linter/ArkTS_Syntax_Knowledge_From_Linter.md` as implementation-derived evidence for ArkTS-specific restrictions and edge cases.
+2. Treat `ArkTS-Language-Guide/` as the primary source for normative language explanations, `ArkTS-API-Reference/` as the primary source for API/module/member details, `ArkTS_1_1_Rules_For_Agent.md` as a direct checklist of ArkTS 1.1 language constraints, and `linter/ArkTS_Syntax_Knowledge_From_Linter.md` as implementation-derived evidence for ArkTS-specific restrictions and edge cases.
 3. Prefer pure non-UI and validation-backed references when multiple sections could fit.
 4. When a result comes from the linter summary, say that clearly instead of presenting it as official spec text. When a result comes from the API reference, do not treat its examples as pure non-UI snippet validation evidence.
 5. If the task mentions testing, validation, running, or debugging, add command hints as optional next steps rather than automatically executing them.
@@ -114,6 +115,7 @@ The indexed repository sources are:
 
 - `ArkTS-Language-Guide/**/*.md`
 - `ArkTS-API-Reference/**/*.md`
+- `ArkTS_1_1_Rules_For_Agent.md`
 - `linter/ArkTS_Syntax_Knowledge_From_Linter.md`
 
 If those files are stale after document edits, regenerate them and refresh the distributable package with:
